@@ -1,13 +1,15 @@
 import { AlertTriangle, CheckCircle2, Info, RotateCcw, X } from "lucide-react";
+import type { TranslationDict } from "../i18n";
 import type { ToastItem } from "../types";
 
 interface ToastContainerProps {
   toasts: ToastItem[];
   onDismiss: (id: string) => void;
   onUndo: (backupId: string, toastId: string) => void;
+  t: TranslationDict;
 }
 
-export function ToastContainer({ toasts, onDismiss, onUndo }: ToastContainerProps) {
+export function ToastContainer({ toasts, onDismiss, onUndo, t: tr }: ToastContainerProps) {
   if (toasts.length === 0) return null;
 
   return (
@@ -49,7 +51,7 @@ export function ToastContainer({ toasts, onDismiss, onUndo }: ToastContainerProp
                   className="mt-2 inline-flex items-center gap-1 rounded-md border border-amber-400/35 bg-amber-500/15 px-2.5 py-1 text-[10px] font-bold text-amber-200 transition hover:bg-amber-500/25 cursor-pointer"
                 >
                   <RotateCcw className="h-3 w-3" />
-                  Undo (Restore Backup)
+                  {tr.undoRestore}
                 </button>
               )}
             </div>

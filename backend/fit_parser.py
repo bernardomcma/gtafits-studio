@@ -39,12 +39,44 @@ import barberdata  # noqa: E402
 import equip  # noqa: E402
 import featurelib as fl  # noqa: E402
 import garmentnames  # noqa: E402
+try:
+    import garmentnames_i18n  # noqa: E402
+except ImportError:
+    garmentnames_i18n = None
 import itemcatalog  # noqa: E402
 import outfiteditor  # noqa: E402
 import outfitshare  # noqa: E402
 
+SUPPORTED_LANGS: dict[str, tuple[str, str | None]] = {
+    # app_code: (gtafits_url_prefix, garmentnames_i18n_key)
+    "en": ("", None),
+    "pt-BR": ("pt-br", "pt-BR"),
+    "es": ("es", "es"),
+    "fr": ("fr", "fr"),
+    "de": ("de", "de"),
+    "it": ("it", "it"),
+    "pl": ("pl", "pl"),
+    "ru": ("ru", "ru"),
+    "ja": ("ja", "ja"),
+    "ko": ("ko", "ko"),
+    "zh-CN": ("zh-hans", "zh-CN"),
+    "zh-TW": ("zh-hant", "zh-TW"),
+}
+_LANG_ALIASES: dict[str, str] = {
+    code.lower(): code for code in SUPPORTED_LANGS
+}
+_LANG_ALIASES.update({
+    "pt": "pt-BR",
+    "pt-br": "pt-BR",
+    "zh-hans": "zh-CN",
+    "zh-cn": "zh-CN",
+    "zh-hant": "zh-TW",
+    "zh-tw": "zh-TW",
+})
+_I18N_NAMES_CACHE: dict[str, dict[str, str]] = {}
+
 GTS_RE = re.compile(
-    r"(?:gtafits\.com/(?:[a-z]{2}(?:-[a-z]{2})?/)?outfit/)?(\d{5,15})",
+    r"(?:gtafits\.com/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?outfit/)?(\d{5,15})",
     re.I,
 )
 LD_JSON_RE = re.compile(
@@ -53,8 +85,9 @@ LD_JSON_RE = re.compile(
 )
 TABLE_ROW_RE = re.compile(r"<tr[^>]*>(.*?)</tr>", re.S | re.I)
 ITEM_HASH_RE = re.compile(r"cdn\.gtafits\.com/gta6/items/[^\"']+/([0-9a-fA-F]{8})\.\w+", re.I)
-ITEM_LINK_RE = re.compile(r'<a\s+href="(/items/[^"]+)"[^>]*>([^<]+)</a>', re.I)
-STORE_LINK_RE = re.compile(r'<a\s+href="/stores/[^"]+"[^>]*>([^<]+)</a>', re.I)
+ITEM_LINK_RE = re.compile(r'<a\s+href="(/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?items/[^"]+)"[^>]*>([^<]+)</a>', re.I)
+STORE_LINK_RE = re.compile(r'<a\s+href="(/(?:[a-z]{2}(?:-[a-z]{2,4})?/)?stores/[^"]+)"[^>]*>([^<]+)</a>', re.I)
+LOCALE_PREFIX_RE = re.compile(r"^/[a-z]{2}(?:-[a-z]{2,4})?(?=/items/)", re.I)
 TATTOO_STORE_RE = re.compile(r"\b(tattoo|ink)\b", re.I)
 VARIANT_SUFFIX_RE = re.compile(r"\s+#\d+\b")
 NON_ALNUM_RE = re.compile(r"[^a-z0-9]+")
@@ -84,8 +117,37 @@ def _strip_variant(name: str) -> str:
     return VARIANT_SUFFIX_RE.sub("", name).strip()
 
 
-def _item_display_name(item: dict[str, Any]) -> str:
+def normalize_lang(lang: str | None) -> str:
+    raw = (lang or "en").strip().lower()
+    return _LANG_ALIASES.get(raw, "en")
+
+
+def get_i18n_names(lang: str) -> dict[str, str]:
+    code = normalize_lang(lang)
+    sg_key = SUPPORTED_LANGS[code][1]
+    if not sg_key or garmentnames_i18n is None:
+        return {}
+    if code not in _I18N_NAMES_CACHE:
+        try:
+            raw = garmentnames_i18n.names(sg_key)
+            _I18N_NAMES_CACHE[code] = {str(k).lower(): str(v) for k, v in raw.items() if v}
+        except Exception:
+            _I18N_NAMES_CACHE[code] = {}
+    return _I18N_NAMES_CACHE[code]
+
+
+def localized_garment_name(gid: str, lang: str = "en") -> str | None:
+    code = normalize_lang(lang)
+    if code == "en":
+        return None
+    return get_i18n_names(code).get(str(gid).lower())
+
+
+def _item_display_name(item: dict[str, Any], lang: str = "en") -> str:
     gid = item["id"]
+    loc = localized_garment_name(gid, lang)
+    if loc:
+        return loc.strip()
     row = garmentnames.LABELS.get(gid)
     if row and row[0]:
         return str(row[0]).strip()
@@ -254,8 +316,13 @@ def _extract_html_items(page_html: str) -> tuple[dict[str, dict[str, Any]], list
         name = html_lib.unescape(link_m.group(2)).strip()
         hash_m = ITEM_HASH_RE.search(row_html)
         item_hash = hash_m.group(1).lower() if hash_m else None
-        stores = [html_lib.unescape(st).strip() for st in STORE_LINK_RE.findall(row_html) if st.strip()]
-        is_tattoo = any(TATTOO_STORE_RE.search(st) for st in stores)
+        store_matches = STORE_LINK_RE.findall(row_html)
+        stores = [html_lib.unescape(sname).strip() for _shref, sname in store_matches if sname.strip()]
+        is_tattoo = any(
+            TATTOO_STORE_RE.search(shref) or TATTOO_STORE_RE.search(html_lib.unescape(sname))
+            for shref, sname in store_matches
+        )
+        slug_stripped = LOCALE_PREFIX_RE.sub("", slug)
         meta = {
             "slug": slug,
             "name": name,
@@ -266,6 +333,7 @@ def _extract_html_items(page_html: str) -> tuple[dict[str, dict[str, Any]], list
         }
         ordered.append(meta)
         by_key[slug.lower()] = meta
+        by_key[slug_stripped.lower()] = meta
         nk = _norm_key(name)
         if nk and nk not in by_key:
             by_key[nk] = meta
@@ -302,40 +370,61 @@ def _detect_item_owner_chars(raw_item: dict[str, Any], idx: dict[str, Any]) -> s
     return owners
 
 
-def fetch_gtafits_outfit(url_or_id: str) -> dict[str, Any]:
-    outfit_id = parse_outfit_id(url_or_id)
-    canonical_url = f"https://gtafits.com/outfit/{outfit_id}"
+def _fetch_outfit_page(canonical_url: str, accept_lang: str) -> str:
     req = urllib.request.Request(
         canonical_url,
         headers={
             "User-Agent": USER_AGENT,
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-            "Accept-Language": "en-US,en;q=0.9",
+            "Accept-Language": f"{accept_lang},en;q=0.8",
         },
     )
-    try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            html = resp.read().decode("utf-8", "replace")
-    except urllib.error.HTTPError as exc:
-        if exc.code == 404:
-            raise ValueError(f"Outfit #{outfit_id} was not found on gtafits.com.") from exc
-        raise ValueError(f"HTTP {exc.code} error while fetching gtafits.com.") from exc
-    except urllib.error.URLError as exc:
-        raise ValueError(f"Connection error while reaching gtafits.com: {exc.reason}") from exc
+    with urllib.request.urlopen(req, timeout=20) as resp:
+        return resp.read().decode("utf-8", "replace")
 
-    if "Attention Required! | Cloudflare" in html or "cf-challenge" in html:
-        raise ValueError(
-            "gtafits.com returned an anti-bot challenge (Cloudflare). Please try again later."
-        )
 
-    creative_work: dict[str, Any] | None = None
+def _extract_creative_work(html: str) -> dict[str, Any] | None:
     for block in LD_JSON_RE.findall(html):
         try:
             data = json.loads(block)
         except json.JSONDecodeError:
             continue
         if isinstance(data, dict) and data.get("@type") == "CreativeWork":
-            creative_work = data
+            return data
+    return None
+
+
+def fetch_gtafits_outfit(url_or_id: str, lang: str = "en") -> dict[str, Any]:
+    outfit_id = parse_outfit_id(url_or_id)
+    norm_lang = normalize_lang(lang)
+    prefix = SUPPORTED_LANGS[norm_lang][0]
+    en_url = f"https://gtafits.com/outfit/{outfit_id}"
+    canonical_url = f"https://gtafits.com/{prefix}/outfit/{outfit_id}" if prefix else en_url
+
+    html = ""
+    creative_work: dict[str, Any] | None = None
+    urls_to_try = [canonical_url] if canonical_url == en_url else [canonical_url, en_url]
+
+    for idx_try, target_url in enumerate(urls_to_try):
+        try:
+            html = _fetch_outfit_page(target_url, norm_lang if idx_try == 0 else "en-US")
+        except urllib.error.HTTPError as exc:
+            if exc.code == 404 and idx_try + 1 < len(urls_to_try):
+                continue
+            if exc.code == 404:
+                raise ValueError(f"Outfit #{outfit_id} was not found on gtafits.com.") from exc
+            raise ValueError(f"HTTP {exc.code} error while fetching gtafits.com.") from exc
+        except urllib.error.URLError as exc:
+            raise ValueError(f"Connection error while reaching gtafits.com: {exc.reason}") from exc
+
+        if "Attention Required! | Cloudflare" in html or "cf-challenge" in html:
+            raise ValueError(
+                "gtafits.com returned an anti-bot challenge (Cloudflare). Please try again later."
+            )
+
+        creative_work = _extract_creative_work(html)
+        if creative_work:
+            canonical_url = target_url
             break
 
     if not creative_work:
@@ -356,7 +445,8 @@ def fetch_gtafits_outfit(url_or_id: str) -> dict[str, Any]:
         item_name = str(part["name"]).strip()
         item_url = str(part.get("url") or "").strip()
         url_path = urllib.parse.urlparse(item_url).path.lower() if item_url else ""
-        meta = html_map.get(url_path) or html_map.get(_norm_key(item_name)) or {}
+        url_path_stripped = LOCALE_PREFIX_RE.sub("", url_path) if url_path else ""
+        meta = html_map.get(url_path) or html_map.get(url_path_stripped) or html_map.get(_norm_key(item_name)) or {}
         items.append(
             {
                 "name": item_name,
@@ -414,6 +504,7 @@ def fetch_gtafits_outfit(url_or_id: str) -> dict[str, Any]:
         "commentCount": int(creative_work.get("commentCount") or 0),
         "keywords": keywords,
         "character": character,
+        "lang": norm_lang,
         "items": items,
     }
 
@@ -577,7 +668,9 @@ def map_fit_to_save(
     fit: dict[str, Any],
     jsav: bytes,
     character_override: str | None = None,
+    lang: str = "en",
 ) -> dict[str, Any]:
+    lang = normalize_lang(lang)
     idx = build_catalog_index()
     who = (character_override or fit.get("character") or "lucia").strip().lower()
     if who not in ("lucia", "jason"):
@@ -640,7 +733,7 @@ def map_fit_to_save(
                 cand_summaries.append(
                     {
                         "id": cid,
-                        "name": _item_display_name(cand),
+                        "name": _item_display_name(cand, lang),
                         "category": str(cand.get("cat") or ""),
                         "slotHash": str(cand.get("s") or ""),
                         "owned": cid in owned_set,
@@ -681,7 +774,7 @@ def map_fit_to_save(
                         "kind": "wardrobe",
                         "enabled": enabled,
                         "id": cid,
-                        "displayName": _item_display_name(chosen),
+                        "displayName": _item_display_name(chosen, lang),
                         "category": str(chosen.get("cat") or ""),
                         "slotHash": chosen_slot,
                         "owned": cid in owned_set,
@@ -709,7 +802,7 @@ def map_fit_to_save(
                             "kind": "barber",
                             "barberKind": bm["barberKind"],
                             "id": bm["id"],
-                            "displayName": bm["name"],
+                            "displayName": localized_garment_name(bm["id"], lang) or bm["name"],
                             "canApply": bm["canApply"],
                             "reason": (
                                 "Can be applied via Barber (changes character globally)"
@@ -743,7 +836,7 @@ def map_fit_to_save(
                     "kind": "barber",
                     "barberKind": bm["barberKind"],
                     "id": bm["id"],
-                    "displayName": bm["name"],
+                    "displayName": localized_garment_name(bm["id"], lang) or bm["name"],
                     "canApply": bm["canApply"],
                     "reason": (
                         "Can be applied via Barber (changes character globally)"
@@ -848,6 +941,7 @@ def map_fit_to_save(
     return {
         "fit": {**fit, "character": who},
         "character": who,
+        "lang": lang,
         "mappedItems": mapped_items,
         "preflight": preflight,
         "counts": {
@@ -866,10 +960,12 @@ def map_fit_both_characters(
     fit: dict[str, Any],
     jsav: bytes,
     character_override: str | None = None,
+    lang: str = "en",
 ) -> dict[str, Any]:
+    lang = normalize_lang(lang)
     idx = build_catalog_index()
-    res_lucia = map_fit_to_save(fit, jsav, "lucia")
-    res_jason = map_fit_to_save(fit, jsav, "jason")
+    res_lucia = map_fit_to_save(fit, jsav, "lucia", lang=lang)
+    res_jason = map_fit_to_save(fit, jsav, "jason", lang=lang)
 
     items = fit.get("items") or []
     lucia_excl = sum(1 for it in items if _detect_item_owner_chars(it, idx) == {"lucia"})
@@ -898,8 +994,9 @@ def map_fit_both_characters(
     by_char = {"lucia": res_lucia, "jason": res_jason}
     active = by_char[chosen_char]
     return {
-        "fit": {**fit, "character": chosen_char, "isDuo": is_duo},
+        "fit": {**fit, "character": chosen_char, "isDuo": is_duo, "lang": lang},
         "character": chosen_char,
+        "lang": lang,
         "isDuo": is_duo,
         "mappedItems": active["mappedItems"],
         "preflight": active["preflight"],

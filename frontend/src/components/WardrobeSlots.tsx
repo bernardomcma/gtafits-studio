@@ -12,6 +12,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { fmt, type LangCode, type TranslationDict } from "../i18n";
 import type {
   CharacterKey,
   CharacterWardrobe,
@@ -35,6 +36,8 @@ interface WardrobeSlotsProps {
   onCopyCurrentSg2: () => void;
   onDownloadSgoutfit: () => void;
   gameRunning: string[];
+  lang: LangCode;
+  t: TranslationDict;
 }
 
 export function WardrobeSlots({
@@ -53,6 +56,8 @@ export function WardrobeSlots({
   onCopyCurrentSg2,
   onDownloadSgoutfit,
   gameRunning,
+  lang,
+  t,
 }: WardrobeSlotsProps) {
   const [inspectSlot, setInspectSlot] = useState<WardrobeSlot | null>(null);
   const [confirmClear, setConfirmClear] = useState<WardrobeSlot | null>(null);
@@ -100,11 +105,11 @@ export function WardrobeSlots({
           <div className="flex items-center gap-2 text-[11px] text-slate-400">
             {charW && (
               <span className="rounded-lg border border-white/[0.06] bg-white/[0.03] px-2.5 py-1">
-                {charW.ownedCount.toLocaleString("en-US")} items in wardrobe
+                {fmt(t.itemsInWardrobe, { n: charW.ownedCount.toLocaleString(lang) })}
               </span>
             )}
             <span
-              title="The game shows 10 wardrobe slots (hidden internal slot a1205245 is automatically skipped)."
+              title={t.slotsInfoTooltip}
               className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/[0.06] bg-white/[0.03] text-slate-400 cursor-help"
             >
               <Info className="h-3.5 w-3.5" />
@@ -114,11 +119,11 @@ export function WardrobeSlots({
 
         <div className="mb-3 flex items-center justify-between text-xs">
           <span className="font-semibold text-slate-300">
-            Choose target slot ({usedCount}/10 used)
+            {fmt(t.chooseTargetSlot, { used: usedCount })}
           </span>
           {activeSlotObj && (
             <span className="font-mono text-[11px] text-fuchsia-300">
-              Slot {activeSlotObj.number} · #{activeSlotObj.slot}
+              {fmt(t.slot, { n: activeSlotObj.number })} · #{activeSlotObj.slot}
             </span>
           )}
         </div>
@@ -166,18 +171,18 @@ export function WardrobeSlots({
                       {sl.number}
                     </span>
                     <span className="truncate text-xs font-bold text-white">
-                      {sl.empty ? "Empty" : sl.labelName || "Outfit"}
+                      {sl.empty ? t.empty : sl.labelName || t.outfit}
                     </span>
                   </div>
 
                   {sl.worn ? (
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-500/20 px-2 py-0.5 text-[10px] font-bold text-amber-300">
                       <Lock className="h-2.5 w-2.5" />
-                      Worn
+                      {t.worn}
                     </span>
                   ) : sl.empty ? (
                     <span className="rounded-full bg-teal-500/15 px-2 py-0.5 text-[10px] font-semibold text-teal-300">
-                      Free
+                      {t.free}
                     </span>
                   ) : (
                     <span className="rounded-full bg-white/[0.08] px-2 py-0.5 text-[10px] font-semibold text-slate-300">
@@ -190,7 +195,7 @@ export function WardrobeSlots({
                 <div className="mt-2 min-h-[28px]">
                   {sl.empty ? (
                     <p className="text-[11px] text-slate-500">
-                      Ready for a gtafits.com fit
+                      {t.readyForFit}
                     </p>
                   ) : (
                     <div className="flex flex-col gap-0.5">
@@ -201,7 +206,7 @@ export function WardrobeSlots({
                       ))}
                       {sl.pieces > 2 && (
                         <span className="text-[10px] text-slate-500">
-                          +{sl.pieces - 2} more piece{sl.pieces - 2 === 1 ? "" : "s"}
+                          {fmt(sl.pieces - 2 === 1 ? t.morePiece : t.morePieces, { n: sl.pieces - 2 })}
                         </span>
                       )}
                     </div>
@@ -217,7 +222,7 @@ export function WardrobeSlots({
                         e.stopPropagation();
                         setInspectSlot(sl);
                       }}
-                      title="Inspect pieces"
+                      title={t.inspectPieces}
                       className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/[0.08] bg-black/40 text-slate-300 transition hover:bg-white/[0.12] hover:text-white cursor-pointer"
                     >
                       <Eye className="h-3.5 w-3.5" />
@@ -227,9 +232,9 @@ export function WardrobeSlots({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          onCopySlotSg2(sl.sg2Code!, `Slot ${sl.number}`);
+                          onCopySlotSg2(sl.sg2Code!, fmt(t.slot, { n: sl.number }));
                         }}
-                        title="Copy SG2 code"
+                        title={t.copySg2Code}
                         className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/[0.08] bg-black/40 text-slate-300 transition hover:bg-white/[0.12] hover:text-fuchsia-300 cursor-pointer"
                       >
                         <Copy className="h-3.5 w-3.5" />
@@ -242,7 +247,7 @@ export function WardrobeSlots({
                           e.stopPropagation();
                           setConfirmClear(sl);
                         }}
-                        title="Clear slot"
+                        title={t.clearSlot}
                         className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/[0.08] bg-black/40 text-slate-300 transition hover:border-rose-500/40 hover:bg-rose-500/20 hover:text-rose-300 cursor-pointer"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
@@ -264,7 +269,7 @@ export function WardrobeSlots({
             {previewLoading ? (
               <div className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-2.5 text-xs text-slate-300">
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-fuchsia-400" />
-                <span>Validating combination against save...</span>
+                <span>{t.validating}</span>
               </div>
             ) : preview?.ok ? (
               <div
@@ -286,25 +291,28 @@ export function WardrobeSlots({
                     <>
                       <span className="font-semibold">
                         {preview.targetSlotOccupied
-                          ? `Will overwrite Slot ${preview.slotNumber} — untested piece(s) enabled, GTA VI may hide this outfit in-game`
-                          : "Untested piece(s) enabled — GTA VI may hide this outfit in-game"}
+                          ? fmt(t.untestedOverwriteWarning, { slot: preview.slotNumber ?? "—" })
+                          : t.untestedWarning}
                       </span>
                       <p className="mt-0.5 text-[11px] opacity-85">
-                        Click &lsquo;Skip untested&rsquo; on the left for a guaranteed-visible outfit, or try another wear state (e.g. footwear_alt / necklace_alt).
+                        {t.untestedHint}
                       </p>
                     </>
                   ) : preview.targetSlotOccupied ? (
                     <span className="font-semibold">
-                      Will overwrite Slot {preview.slotNumber} ({preview.targetSlotPieces} pieces) — automatic backup will be created first.
+                      {fmt(t.willOverwrite, {
+                        slot: preview.slotNumber ?? "—",
+                        n: preview.targetSlotPieces ?? 0,
+                      })}
                     </span>
                   ) : (
                     <span className="font-semibold">
-                      Ready to write to Slot {preview.slotNumber} (Free) with automatic backup!
+                      {fmt(t.readyToWrite, { slot: preview.slotNumber ?? "—" })}
                     </span>
                   )}
                   {preview.missingOwned.length > 0 && (
                     <p className="mt-0.5 text-[11px] opacity-85">
-                      {preview.missingOwned.length} missing item(s) will be automatically added to the wardrobe.
+                      {fmt(t.missingItemsNote, { n: preview.missingOwned.length })}
                     </p>
                   )}
                 </div>
@@ -313,7 +321,7 @@ export function WardrobeSlots({
               <div className="flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
                 <span className="font-semibold">
-                  {preview?.message || "Select a valid slot and at least one piece."}
+                  {preview?.message || t.selectValidSlot}
                 </span>
               </div>
             )}
@@ -336,13 +344,16 @@ export function WardrobeSlots({
             {applying ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
-                <span>Writing to save...</span>
+                <span>{t.writingToSave}</span>
               </>
             ) : (
               <>
                 <Sparkles className="h-4 w-4" />
                 <span>
-                  Apply to Slot {activeSlotObj?.number ?? "—"} ({character === "lucia" ? "Lucia" : "Jason"})
+                  {fmt(t.applyToSlot, {
+                    slot: activeSlotObj?.number ?? "—",
+                    char: character === "lucia" ? "Lucia" : "Jason",
+                  })}
                 </span>
               </>
             )}
@@ -383,10 +394,10 @@ export function WardrobeSlots({
             <div className="mb-4 flex items-center justify-between">
               <div>
                 <h3 className="text-base font-extrabold text-white">
-                  Slot {inspectSlot.number} · {inspectSlot.labelName || "Outfit"}
+                  {fmt(t.slot, { n: inspectSlot.number })} · {inspectSlot.labelName || t.outfit}
                 </h3>
                 <p className="font-mono text-[11px] text-slate-400">
-                  {character === "lucia" ? "Lucia" : "Jason"} · #{inspectSlot.slot} · {inspectSlot.pieces} pieces
+                  {character === "lucia" ? "Lucia" : "Jason"} · #{inspectSlot.slot} · {fmt(t.pieces, { n: inspectSlot.pieces })}
                 </p>
               </div>
               <button
@@ -419,11 +430,11 @@ export function WardrobeSlots({
               {inspectSlot.sg2Code && (
                 <button
                   type="button"
-                  onClick={() => onCopySlotSg2(inspectSlot.sg2Code!, `Slot ${inspectSlot.number}`)}
+                  onClick={() => onCopySlotSg2(inspectSlot.sg2Code!, fmt(t.slot, { n: inspectSlot.number }))}
                   className="flex items-center gap-1.5 rounded-lg border border-fuchsia-500/30 bg-fuchsia-500/15 px-3 py-2 text-xs font-bold text-fuchsia-200 hover:bg-fuchsia-500/25 cursor-pointer"
                 >
                   <Copy className="h-3.5 w-3.5" />
-                  Copy SG2 code
+                  {t.copySg2Code}
                 </button>
               )}
               {!inspectSlot.worn && (
@@ -437,7 +448,7 @@ export function WardrobeSlots({
                   className="ml-auto flex items-center gap-1.5 rounded-lg border border-rose-500/30 bg-rose-500/15 px-3 py-2 text-xs font-bold text-rose-200 hover:bg-rose-500/25 cursor-pointer"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
-                  Clear Slot
+                  {t.clearSlot}
                 </button>
               )}
             </div>
@@ -456,13 +467,14 @@ export function WardrobeSlots({
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-base font-extrabold text-white">
-              Clear Slot {confirmClear.number}?
+              {fmt(t.clearSlotTitle, { slot: confirmClear.number })}
             </h3>
             <p className="mt-1.5 text-xs leading-relaxed text-slate-400">
-              This will empty{" "}
-              <span className="font-semibold text-white">{confirmClear.labelName || "Outfit"}</span> (
-              {confirmClear.pieces} pieces) for {character === "lucia" ? "Lucia" : "Jason"}. An
-              automatic backup will be created first.
+              {fmt(t.clearSlotConfirm, {
+                label: confirmClear.labelName || t.outfit,
+                n: confirmClear.pieces,
+                char: character === "lucia" ? "Lucia" : "Jason",
+              })}
             </p>
             <div className="mt-4 flex justify-end gap-2">
               <button
@@ -470,7 +482,7 @@ export function WardrobeSlots({
                 onClick={() => setConfirmClear(null)}
                 className="rounded-lg border border-white/[0.1] bg-white/[0.05] px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-white/[0.1] cursor-pointer"
               >
-                Cancel
+                {t.cancel}
               </button>
               <button
                 type="button"
@@ -481,7 +493,7 @@ export function WardrobeSlots({
                 }}
                 className="rounded-lg bg-rose-500 px-4 py-2 text-xs font-bold text-white hover:bg-rose-400 cursor-pointer"
               >
-                Yes, clear
+                {t.yesClear}
               </button>
             </div>
           </div>

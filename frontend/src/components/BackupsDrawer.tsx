@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { FolderOpen, History, RotateCcw, X } from "lucide-react";
+import { fmt, type TranslationDict } from "../i18n";
 import type { BackupRecord } from "../types";
 
 interface BackupsDrawerProps {
@@ -9,6 +10,7 @@ interface BackupsDrawerProps {
   onRestore: (backupId: string) => void;
   onOpenFolder: () => void;
   gameRunning: string[];
+  t: TranslationDict;
 }
 
 export function BackupsDrawer({
@@ -18,6 +20,7 @@ export function BackupsDrawer({
   onRestore,
   onOpenFolder,
   gameRunning,
+  t,
 }: BackupsDrawerProps) {
   const [confirmId, setConfirmId] = useState<string | null>(null);
 
@@ -38,9 +41,9 @@ export function BackupsDrawer({
           <div className="flex items-center gap-2.5">
             <History className="h-5 w-5 text-fuchsia-400" />
             <div>
-              <h2 className="text-base font-extrabold text-white">Automatic Backups</h2>
+              <h2 className="text-base font-extrabold text-white">{t.automaticBackups}</h2>
               <p className="text-[11px] text-slate-400">
-                Created before every write or slot clear
+                {t.backupsSubtitle}
               </p>
             </div>
           </div>
@@ -58,8 +61,7 @@ export function BackupsDrawer({
             <div className="flex h-48 flex-col items-center justify-center rounded-xl border border-dashed border-white/[0.1] text-center p-6">
               <History className="h-7 w-7 text-slate-600 mb-2" />
               <p className="text-xs font-medium text-slate-400">
-                No backups yet. Every time you import a fit or clear a slot, an automatic snapshot
-                appears here.
+                {t.noBackups}
               </p>
             </div>
           ) : (
@@ -71,7 +73,7 @@ export function BackupsDrawer({
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="truncate text-xs font-bold text-white">
-                      {b.fitTitle || (b.action === "clear" ? "Slot clear" : "Manual backup")}
+                      {b.fitTitle || (b.action === "clear" ? t.slotClear : t.manualBackup)}
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-slate-400">
                       <span className="rounded bg-white/[0.07] px-1.5 py-0.5 font-mono text-slate-300">
@@ -80,7 +82,7 @@ export function BackupsDrawer({
                       {b.character && (
                         <span className="capitalize text-fuchsia-300">
                           {b.character}
-                          {b.targetSlotNumber ? ` · Slot ${b.targetSlotNumber}` : ""}
+                          {b.targetSlotNumber ? ` · ${fmt(t.slot, { n: b.targetSlotNumber })}` : ""}
                         </span>
                       )}
                       <span>• {formatKb(b.size)}</span>
@@ -101,14 +103,14 @@ export function BackupsDrawer({
                         }}
                         className="rounded-lg bg-amber-500 px-2.5 py-1 text-[10px] font-bold text-black hover:bg-amber-400 disabled:opacity-40 cursor-pointer"
                       >
-                        Confirm
+                        {t.confirm}
                       </button>
                       <button
                         type="button"
                         onClick={() => setConfirmId(null)}
                         className="rounded-lg bg-white/[0.08] px-2.5 py-1 text-[10px] font-semibold text-slate-300 hover:bg-white/[0.15] cursor-pointer"
                       >
-                        Cancel
+                        {t.cancel}
                       </button>
                     </div>
                   ) : (
@@ -119,7 +121,7 @@ export function BackupsDrawer({
                       className="flex shrink-0 items-center gap-1 rounded-lg border border-white/[0.1] bg-white/[0.05] px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 transition hover:border-amber-400/40 hover:bg-amber-500/15 hover:text-amber-200 disabled:opacity-40 cursor-pointer"
                     >
                       <RotateCcw className="h-3 w-3" />
-                      Restore
+                      {t.restore}
                     </button>
                   )}
                 </div>
@@ -135,7 +137,7 @@ export function BackupsDrawer({
             className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/[0.1] bg-white/[0.05] py-2.5 text-xs font-bold text-slate-200 transition hover:bg-white/[0.1] hover:text-white cursor-pointer"
           >
             <FolderOpen className="h-4 w-4 text-amber-300" />
-            Open backups folder
+            {t.openBackupsFolder}
           </button>
         </div>
       </aside>

@@ -4,12 +4,14 @@ import {
   Database,
   FolderOpen,
   FolderPlus,
+  Globe,
   History,
   Plus,
   RefreshCw,
   Shirt,
   X,
 } from "lucide-react";
+import { fmt, LANGUAGES, type LangCode, type TranslationDict } from "../i18n";
 import type { SaveEntry } from "../types";
 
 interface HeaderProps {
@@ -17,6 +19,9 @@ interface HeaderProps {
   selectedSaveDir: string;
   onSelectSave: (dir: string) => void;
   onAddCustomDir: (path: string) => Promise<void>;
+  lang: LangCode;
+  onChangeLang: (lang: LangCode) => void;
+  t: TranslationDict;
   gameRunning: string[];
   backupCount: number;
   loading: boolean;
@@ -30,6 +35,9 @@ export function Header({
   selectedSaveDir,
   onSelectSave,
   onAddCustomDir,
+  lang,
+  onChangeLang,
+  t,
   gameRunning,
   backupCount,
   loading,
@@ -71,17 +79,17 @@ export function Header({
                 <span className="sunset-text">Studio</span>
               </h1>
               <p className="mt-1 text-[11px] font-medium tracking-wide text-slate-400">
-                gtafits.com → Save Garage Importer
+                {t.subtitle}
               </p>
             </div>
           </div>
 
           {/* Controls */}
-          <div className="flex flex-1 flex-wrap items-center justify-end gap-2.5 min-w-[280px]">
+          <div className="flex flex-1 flex-wrap lg:flex-nowrap items-center justify-end gap-2 min-w-0">
             {gameRunning.length > 0 && (
               <div className="flex items-center gap-2 rounded-xl border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-xs font-semibold text-rose-200 animate-pulse">
                 <AlertTriangle className="h-3.5 w-3.5 text-rose-400 shrink-0" />
-                <span>Game running ({gameRunning.join(", ")}) — close to write</span>
+                <span>{fmt(t.gameRunning, { procs: gameRunning.join(", ") })}</span>
               </div>
             )}
 
@@ -90,16 +98,16 @@ export function Header({
               <Database className="h-4 w-4 text-teal-400 shrink-0" />
               <div className="flex flex-col min-w-0">
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 leading-none">
-                  Active Save
+                  {t.activeSave}
                 </span>
                 <select
                   value={selectedSaveDir}
                   onChange={(e) => onSelectSave(e.target.value)}
-                  className="bg-transparent pr-2 text-xs font-semibold text-slate-100 outline-none cursor-pointer max-w-[400px] truncate"
+                  className="bg-transparent pr-2 text-xs font-semibold text-slate-100 outline-none cursor-pointer max-w-[260px] truncate"
                 >
                   {saves.length === 0 && (
                     <option value="" className="bg-[#11131e]">
-                      No saves found
+                      {t.noSaves}
                     </option>
                   )}
                   {saves.map((s) => (
@@ -112,16 +120,36 @@ export function Header({
               <button
                 type="button"
                 onClick={() => setAddModalOpen(true)}
-                title="Add custom save folder"
+                title={t.addCustomSaveTooltip}
                 className="ml-1 flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-white/[0.08] bg-white/[0.04] text-slate-300 transition hover:border-teal-400/40 hover:bg-teal-500/15 hover:text-teal-200 cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5" />
               </button>
             </div>
 
+            {/* Language Selector */}
+            <div
+              className="flex h-10 items-center gap-1.5 rounded-xl border border-white/[0.09] bg-[#11131e]/90 px-2.5"
+              title={t.languageLabel}
+            >
+              <Globe className="h-3.5 w-3.5 text-fuchsia-400 shrink-0" />
+              <select
+                value={lang}
+                aria-label={t.languageLabel}
+                onChange={(e) => onChangeLang(e.target.value as LangCode)}
+                className="bg-transparent text-xs font-semibold text-slate-100 outline-none cursor-pointer max-w-[115px]"
+              >
+                {LANGUAGES.map((l) => (
+                  <option key={l.code} value={l.code} className="bg-[#11131e] text-slate-100">
+                    {l.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <button
               onClick={onOpenSaveFolder}
-              title="Open save folder in Explorer"
+              title={t.openSaveFolderTooltip}
               className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white cursor-pointer"
             >
               <FolderOpen className="h-4 w-4" />
@@ -130,7 +158,7 @@ export function Header({
             <button
               onClick={onRefresh}
               disabled={loading}
-              title="Reload saves & wardrobe"
+              title={t.reloadTooltip}
               className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/[0.09] bg-white/[0.04] text-slate-300 transition hover:border-white/20 hover:bg-white/[0.08] hover:text-white disabled:opacity-50 cursor-pointer"
             >
               <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
@@ -138,10 +166,10 @@ export function Header({
 
             <button
               onClick={onOpenBackups}
-              className="flex h-10 items-center gap-2 rounded-xl border border-white/[0.09] bg-white/[0.04] px-3.5 text-xs font-semibold text-slate-200 transition hover:border-fuchsia-400/40 hover:bg-fuchsia-500/10 hover:text-white cursor-pointer"
+              className="flex h-10 shrink-0 items-center gap-2 rounded-xl border border-white/[0.09] bg-white/[0.04] px-2.5 text-xs font-semibold text-slate-200 transition hover:border-fuchsia-400/40 hover:bg-fuchsia-500/10 hover:text-white cursor-pointer whitespace-nowrap"
             >
               <History className="h-4 w-4 text-fuchsia-400" />
-              <span>Backups</span>
+              <span>{t.backups}</span>
               <span className="rounded-full bg-white/[0.1] px-2 py-0.5 text-[11px] font-bold text-slate-100">
                 {backupCount}
               </span>
@@ -164,7 +192,7 @@ export function Header({
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <FolderPlus className="h-4 w-4 text-teal-400" />
-                <h3 className="text-sm font-extrabold text-white">Add Custom Save Folder</h3>
+                <h3 className="text-sm font-extrabold text-white">{t.addFolderTitle}</h3>
               </div>
               <button
                 type="button"
@@ -175,11 +203,7 @@ export function Header({
               </button>
             </div>
             <p className="text-xs leading-relaxed text-slate-400">
-              Paste a path to your <code className="font-mono text-slate-200">saves</code> root, a{" "}
-              <code className="font-mono text-slate-200">SARC0000~...</code> container, or a{" "}
-              <code className="font-mono text-slate-200">v1003</code> folder containing{" "}
-              <code className="font-mono text-slate-200">0</code> and{" "}
-              <code className="font-mono text-slate-200">1</code>.
+              {t.addFolderDesc}
             </p>
             <input
               type="text"
@@ -195,14 +219,14 @@ export function Header({
                 onClick={() => setAddModalOpen(false)}
                 className="rounded-lg border border-white/[0.1] bg-white/[0.05] px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-white/[0.1] cursor-pointer"
               >
-                Cancel
+                {t.cancel}
               </button>
               <button
                 type="submit"
                 disabled={adding || !customPath.trim()}
                 className="sunset-gradient rounded-lg px-4 py-2 text-xs font-bold text-white hover:brightness-110 disabled:opacity-45 cursor-pointer"
               >
-                {adding ? "Adding..." : "Add Folder"}
+                {adding ? t.adding : t.addFolder}
               </button>
             </div>
           </form>

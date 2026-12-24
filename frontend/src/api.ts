@@ -44,8 +44,10 @@ export function addCustomSaveDir(path: string): Promise<{ ok: boolean; saves: Sa
   });
 }
 
-export function getWardrobe(saveDir: string): Promise<WardrobeData> {
-  return request<WardrobeData>(`/api/wardrobe?saveDir=${encodeURIComponent(saveDir)}`);
+export function getWardrobe(saveDir: string, lang = "en"): Promise<WardrobeData> {
+  return request<WardrobeData>(
+    `/api/wardrobe?saveDir=${encodeURIComponent(saveDir)}&lang=${encodeURIComponent(lang)}`
+  );
 }
 
 export function getHistory(): Promise<{ history: HistoryEntry[] }> {
@@ -59,11 +61,12 @@ export function getBackups(): Promise<{ backups: BackupRecord[] }> {
 export function fetchFit(
   url: string,
   saveDir: string,
-  character?: CharacterKey
+  character?: CharacterKey,
+  lang = "en"
 ): Promise<FetchFitResponse> {
   return request<FetchFitResponse>("/api/fetch-fit", {
     method: "POST",
-    body: JSON.stringify({ url, saveDir, character }),
+    body: JSON.stringify({ url, saveDir, character, lang }),
   });
 }
 
@@ -78,6 +81,7 @@ export interface ImportPayload {
   barberPicks: Record<string, string>;
   fitTitle?: string;
   fitUrl?: string;
+  lang?: string;
 }
 
 export function previewImport(payload: ImportPayload): Promise<PreviewResponse> {
@@ -105,11 +109,12 @@ export function applyImport(payload: ImportPayload): Promise<{
 export function clearSlot(
   saveDir: string,
   character: CharacterKey,
-  slot: string
+  slot: string,
+  lang = "en"
 ): Promise<{ ok: boolean; backup: BackupRecord; wardrobe: WardrobeData }> {
   return request("/api/clear-slot", {
     method: "POST",
-    body: JSON.stringify({ saveDir, character, slot }),
+    body: JSON.stringify({ saveDir, character, slot, lang }),
   });
 }
 
@@ -126,14 +131,17 @@ export function exportSg2(payload: {
   });
 }
 
-export function restoreBackup(backupId: string): Promise<{
+export function restoreBackup(
+  backupId: string,
+  lang = "en"
+): Promise<{
   ok: boolean;
   restored: BackupRecord;
   wardrobe: WardrobeData;
 }> {
   return request("/api/restore-backup", {
     method: "POST",
-    body: JSON.stringify({ backupId }),
+    body: JSON.stringify({ backupId, lang }),
   });
 }
 

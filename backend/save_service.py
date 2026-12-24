@@ -17,7 +17,7 @@ BACKEND_DIR = Path(__file__).resolve().parent
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
-from fit_parser import resolve_save_garage_engine  # noqa: E402
+from fit_parser import EXTRA_STATE_NAMES, localized_garment_name, normalize_lang, resolve_save_garage_engine  # noqa: E402
 
 SAVE_GARAGE_ENGINE = str(resolve_save_garage_engine())
 if SAVE_GARAGE_ENGINE not in sys.path:
@@ -308,17 +308,22 @@ def load_save(save_dir: str) -> tuple[bytes, bytes, Any]:
 
 
 def _friendly_state(state_hex: str) -> str:
+    low = state_hex.lower()
     try:
-        return equip.STATES.get(int(state_hex, 16)) or state_hex
+        return equip.STATES.get(int(low, 16)) or EXTRA_STATE_NAMES.get(low) or state_hex
     except ValueError:
         return state_hex
 
 
-def _friendly_garment(gid: str) -> str:
+def _friendly_garment(gid: str, lang: str = "en") -> str:
+    loc = localized_garment_name(gid, lang)
+    if loc:
+        return loc
     return garmentnames.label(gid) or gid
 
 
-def read_wardrobe(save_dir: str) -> dict[str, Any]:
+def read_wardrobe(save_dir: str, lang: str = "en") -> dict[str, Any]:
+    lang = normalize_lang(lang)
     raw, jsav, _ = load_save(save_dir)
     ed = outfiteditor.read(jsav)
     barber_data = barber.read(jsav)
@@ -343,7 +348,7 @@ def read_wardrobe(save_dir: str) -> dict[str, Any]:
                 kits_out.append(
                     {
                         "id": gid,
-                        "name": _friendly_garment(gid),
+                        "name": _friendly_garment(gid, lang),
                         "state": st,
                         "stateName": _friendly_state(st),
                     }
@@ -406,6 +411,7 @@ def read_wardrobe(save_dir: str) -> dict[str, Any]:
     return {
         "saveDir": str(p),
         "saveSize": len(raw),
+        "lang": lang,
         "characters": characters,
     }
 
@@ -471,7 +477,7 @@ def list_backups() -> list[dict[str, Any]]:
     return out
 
 
-def restore_backup(backup_id: str) -> dict[str, Any]:
+def restore_backup(backup_id: str, lang: str = "en") -> dict[str, Any]:
     running = is_game_running()
     if running:
         raise RuntimeError(
@@ -517,7 +523,7 @@ def restore_backup(backup_id: str) -> dict[str, Any]:
         "ok": True,
         "restored": meta,
         "safetyBackup": safety,
-        "wardrobe": read_wardrobe(str(target_dir)),
+        "wardrobe": read_wardrobe(str(target_dir), lang=lang),
     }
 
 
@@ -775,11 +781,11 @@ def apply_import(save_dir: str, payload: dict[str, Any]) -> dict[str, Any]:
         "sg2Code": pre.get("sg2Code"),
         "slotNumber": pre.get("slotNumber"),
         "slot": slot_hash,
-        "wardrobe": read_wardrobe(str(src)),
+        "wardrobe": read_wardrobe(str(src), lang=str(payload.get("lang") or "en")),
     }
 
 
-def clear_slot(save_dir: str, character: str, slot_hash: str) -> dict[str, Any]:
+def clear_slot(save_dir: str, character: str, slot_hash: str, lang: str = "en") -> dict[str, Any]:
     running = is_game_running()
     if running:
         raise RuntimeError(
@@ -832,7 +838,7 @@ def clear_slot(save_dir: str, character: str, slot_hash: str) -> dict[str, Any]:
         "ok": True,
         "backup": backup,
         "log": log,
-        "wardrobe": read_wardrobe(str(src)),
+        "wardrobe": read_wardrobe(str(src), lang=lang),
     }
 
 

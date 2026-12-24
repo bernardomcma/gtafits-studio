@@ -97,13 +97,14 @@ class AppHandler(BaseHTTPRequestHandler):
 
             if path == "/api/wardrobe":
                 save_dir = (qs.get("saveDir") or [""])[0]
+                lang = (qs.get("lang") or ["en"])[0]
                 if not save_dir:
                     saves = save_service.discover_saves()
                     if not saves:
                         self._send_json(404, {"error": "No saves found."})
                         return
                     save_dir = saves[0]["dir"]
-                self._send_json(200, save_service.read_wardrobe(save_dir))
+                self._send_json(200, save_service.read_wardrobe(save_dir, lang=lang))
                 return
 
             if path == "/api/history":
@@ -144,15 +145,16 @@ class AppHandler(BaseHTTPRequestHandler):
                 url = str(body.get("url") or "")
                 save_dir = str(body.get("saveDir") or "")
                 char_override = body.get("character")
+                lang = str(body.get("lang") or "en")
                 if not save_dir:
                     saves = save_service.discover_saves()
                     if not saves:
                         self._send_json(404, {"error": "No saves found."})
                         return
                     save_dir = saves[0]["dir"]
-                fit = fit_parser.fetch_gtafits_outfit(url)
+                fit = fit_parser.fetch_gtafits_outfit(url, lang=lang)
                 _, jsav, _ = save_service.load_save(save_dir)
-                mapped = fit_parser.map_fit_both_characters(fit, jsav, char_override)
+                mapped = fit_parser.map_fit_both_characters(fit, jsav, char_override, lang=lang)
                 history = save_service.record_history(mapped["fit"])
                 self._send_json(200, {**mapped, "history": history})
                 return
@@ -173,7 +175,8 @@ class AppHandler(BaseHTTPRequestHandler):
                 save_dir = str(body.get("saveDir") or "")
                 character = str(body.get("character") or "lucia")
                 slot = str(body.get("slot") or "")
-                result = save_service.clear_slot(save_dir, character, slot)
+                lang = str(body.get("lang") or "en")
+                result = save_service.clear_slot(save_dir, character, slot, lang=lang)
                 self._send_json(200, result)
                 return
 
@@ -190,7 +193,8 @@ class AppHandler(BaseHTTPRequestHandler):
 
             if path == "/api/restore-backup":
                 backup_id = str(body.get("backupId") or "")
-                result = save_service.restore_backup(backup_id)
+                lang = str(body.get("lang") or "en")
+                result = save_service.restore_backup(backup_id, lang=lang)
                 self._send_json(200, result)
                 return
 
@@ -288,13 +292,17 @@ class AppHandler(BaseHTTPRequestHandler):
         self._send_bytes(200, target.read_bytes(), ctype, cache)
 
 
+class LocalHTTPServer(ThreadingHTTPServer):
+    allow_reuse_address = os.name != "nt"
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="GTA Fits Studio local server")
     parser.add_argument("--port", type=int, default=18420)
     args = parser.parse_args()
 
     save_service._ensure_dirs()
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), AppHandler)
+    server = LocalHTTPServer(("127.0.0.1", args.port), AppHandler)
     print(f"GTA Fits Studio listening on http://127.0.0.1:{args.port}", flush=True)
     try:
         server.serve_forever()

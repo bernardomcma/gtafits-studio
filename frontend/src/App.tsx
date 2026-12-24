@@ -21,6 +21,7 @@ import { FitUrlBar } from "./components/FitUrlBar";
 import { Header } from "./components/Header";
 import { ToastContainer } from "./components/ToastContainer";
 import { WardrobeSlots } from "./components/WardrobeSlots";
+import { fmt, getInitialLang, getT, STORAGE_KEY, type LangCode } from "./i18n";
 import type {
   BackupRecord,
   CharacterKey,
@@ -81,6 +82,9 @@ function makeEmptyCharState(slot = ""): PerCharFitState {
 }
 
 export default function App() {
+  const [lang, setLang] = useState<LangCode>(() => getInitialLang());
+  const t = useMemo(() => getT(lang), [lang]);
+
   const [saves, setSaves] = useState<SaveEntry[]>([]);
   const [selectedSaveDir, setSelectedSaveDir] = useState("");
   const [wardrobe, setWardrobe] = useState<WardrobeData | null>(null);
@@ -141,8 +145,13 @@ export default function App() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   }, []);
 
+  useEffect(() => {
+    document.documentElement.lang = lang;
+  }, [lang]);
+
   const loadAll = useCallback(
-    async (keepSaveDir?: string) => {
+    async (keepSaveDir?: string, langOverride?: LangCode) => {
+      const activeLang = langOverride || lang;
       setLoadingInit(true);
       try {
         const [st, sv, hist, bks] = await Promise.all([
@@ -162,7 +171,7 @@ export default function App() {
             : sv.saves[0]?.dir || "";
         setSelectedSaveDir(targetDir);
         if (targetDir) {
-          const w = await getWardrobe(targetDir);
+          const w = await getWardrobe(targetDir, activeLang);
           setWardrobe(w);
           setPerCharState((prev) => {
             const next = { ...prev };
@@ -181,14 +190,14 @@ export default function App() {
       } catch (err) {
         addToast({
           kind: "error",
-          title: "Failed to load initial data",
+          title: t.initError,
           message: err instanceof Error ? err.message : String(err),
         });
       } finally {
         setLoadingInit(false);
       }
     },
-    [addToast]
+    [addToast, lang, t.initError]
   );
 
   useEffect(() => {
@@ -208,7 +217,7 @@ export default function App() {
   const handleSelectSave = async (dir: string) => {
     setSelectedSaveDir(dir);
     try {
-      const w = await getWardrobe(dir);
+      const w = await getWardrobe(dir, lang);
       setWardrobe(w);
       setPerCharState((prev) => ({
         lucia: {
@@ -223,14 +232,39 @@ export default function App() {
         },
       }));
       if (activeFit) {
-        await handleFetch(activeFit.url, character, dir, w);
+        await handleFetch(activeFit.url, character, dir, w, lang);
       }
     } catch (err) {
       addToast({
         kind: "error",
-        title: "Failed to open save",
+        title: t.openSaveError,
         message: err instanceof Error ? err.message : String(err),
       });
+    }
+  };
+
+  const handleChangeLang = async (nextLang: LangCode) => {
+    setLang(nextLang);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, nextLang);
+    } catch {
+      // ignore storage errors
+    }
+    const nt = getT(nextLang);
+    if (selectedSaveDir) {
+      try {
+        const w = await getWardrobe(selectedSaveDir, nextLang);
+        setWardrobe(w);
+        if (activeFit) {
+          await handleFetch(activeFit.url, character, selectedSaveDir, w, nextLang);
+        }
+      } catch (err) {
+        addToast({
+          kind: "error",
+          title: nt.openSaveError,
+          message: err instanceof Error ? err.message : String(err),
+        });
+      }
     }
   };
 
@@ -244,13 +278,13 @@ export default function App() {
       }
       addToast({
         kind: "success",
-        title: "Save folder added",
-        message: `Found ${res.saves.length} save(s).`,
+        title: t.folderAdded,
+        message: fmt(t.folderAddedMsg, { n: res.saves.length }),
       });
     } catch (err) {
       addToast({
         kind: "error",
-        title: "Could not add save folder",
+        title: t.folderAddError,
         message: err instanceof Error ? err.message : String(err),
       });
       throw err;
@@ -273,15 +307,17 @@ export default function App() {
     overrideUrl?: string,
     charOverride?: CharacterKey,
     saveDirOverride?: string,
-    wardrobeOverride?: WardrobeData
+    wardrobeOverride?: WardrobeData,
+    langOverride?: LangCode
   ) => {
     const targetUrl = (overrideUrl ?? url).trim();
     const targetSaveDir = saveDirOverride || selectedSaveDir;
     const activeWardrobe = wardrobeOverride || wardrobe;
+    const activeLang = langOverride || lang;
     if (!targetUrl || !targetSaveDir) return;
     setFetching(true);
     try {
-      const res = await fetchFit(targetUrl, targetSaveDir, charOverride);
+      const res = await fetchFit(targetUrl, targetSaveDir, charOverride, activeLang);
       setActiveFit(res.fit);
       setIsDuoFit(Boolean(res.isDuo ?? res.fit.isDuo));
       setCharacter(res.character);
@@ -312,7 +348,7 @@ export default function App() {
     } catch (err) {
       addToast({
         kind: "error",
-        title: "Could not fetch fit",
+        title: getT(activeLang).fetchError,
         message: err instanceof Error ? err.message : String(err),
       });
     } finally {
@@ -462,6 +498,7 @@ export default function App() {
         barberPicks,
         fitTitle: activeFit.title,
         fitUrl: activeFit.url,
+        lang,
       });
       setWardrobe(res.wardrobe);
       updateCharState(character, (prev) => ({ ...prev, appliedSlotNumber: res.slotNumber }));
@@ -471,18 +508,24 @@ export default function App() {
       const partnerWardrobeCount = perCharState[partner].mappedItems.filter((x) => x.kind === "wardrobe").length;
       const partnerPending = isDuoFit && partnerWardrobeCount > 0 && perCharState[partner].appliedSlotNumber === null;
       const partnerHint = partnerPending
-        ? ` Switch to ${partner === "lucia" ? "Lucia" : "Jason"} (${partnerWardrobeCount} piece${partnerWardrobeCount === 1 ? "" : "s"}) to apply the partner outfit too.`
+        ? fmt(t.appliedPartnerHint, {
+            char: partner === "lucia" ? "Lucia" : "Jason",
+            n: partnerWardrobeCount,
+          })
         : "";
       addToast({
         kind: "success",
-        title: `Fit applied to Slot ${res.slotNumber} (${character === "lucia" ? "Lucia" : "Jason"})!`,
-        message: `${enabledKits.length} pieces written with verified Save Game Header.${partnerHint}`,
+        title: fmt(t.appliedTitle, {
+          slot: res.slotNumber,
+          char: character === "lucia" ? "Lucia" : "Jason",
+        }),
+        message: `${fmt(t.appliedMsg, { n: enabledKits.length })}${partnerHint}`,
         undoBackupId: res.backup.id,
       });
     } catch (err) {
       addToast({
         kind: "error",
-        title: "Failed to write to save",
+        title: t.writeError,
         message: err instanceof Error ? err.message : String(err),
       });
     } finally {
@@ -493,20 +536,20 @@ export default function App() {
   const handleClearSlot = async (slot: WardrobeSlot) => {
     if (!selectedSaveDir) return;
     try {
-      const res = await clearSlot(selectedSaveDir, character, slot.slot);
+      const res = await clearSlot(selectedSaveDir, character, slot.slot, lang);
       setWardrobe(res.wardrobe);
       const bks = await getBackups();
       setBackups(bks.backups || []);
       addToast({
         kind: "info",
-        title: `Slot ${slot.number} cleared`,
-        message: "Automatic backup saved before clearing.",
+        title: fmt(t.slotClearedTitle, { slot: slot.number }),
+        message: t.slotClearedMsg,
         undoBackupId: res.backup.id,
       });
     } catch (err) {
       addToast({
         kind: "error",
-        title: "Failed to clear slot",
+        title: t.clearError,
         message: err instanceof Error ? err.message : String(err),
       });
     }
@@ -514,20 +557,20 @@ export default function App() {
 
   const handleRestoreBackup = async (backupId: string, toastId?: string) => {
     try {
-      const res = await restoreBackup(backupId);
+      const res = await restoreBackup(backupId, lang);
       setWardrobe(res.wardrobe);
       const bks = await getBackups();
       setBackups(bks.backups || []);
       if (toastId) dismissToast(toastId);
       addToast({
         kind: "success",
-        title: "Backup restored!",
-        message: `Save reverted to ${res.restored.timestampDisplay}.`,
+        title: t.backupRestoredTitle,
+        message: fmt(t.backupRestoredMsg, { time: res.restored.timestampDisplay }),
       });
     } catch (err) {
       addToast({
         kind: "error",
-        title: "Failed to restore backup",
+        title: t.restoreError,
         message: err instanceof Error ? err.message : String(err),
       });
     }
@@ -538,13 +581,13 @@ export default function App() {
       await navigator.clipboard.writeText(text);
       addToast({ kind: "success", title, message: text.slice(0, 64) });
     } catch {
-      addToast({ kind: "warning", title: "Could not copy to clipboard", message: text });
+      addToast({ kind: "warning", title: t.clipboardFailed, message: text });
     }
   };
 
   const handleCopyCurrentSg2 = async () => {
     if (preview?.sg2Code) {
-      await handleCopyText(preview.sg2Code, "SG2 code copied!");
+      await handleCopyText(preview.sg2Code, t.sg2Copied);
       return;
     }
     if (enabledKits.length === 0) return;
@@ -555,11 +598,11 @@ export default function App() {
         label: selectedLabel,
         name: activeFit?.title || "Outfit",
       });
-      await handleCopyText(res.code, "SG2 code copied!");
+      await handleCopyText(res.code, t.sg2Copied);
     } catch (err) {
       addToast({
         kind: "error",
-        title: "Failed to generate SG2 code",
+        title: t.sg2Error,
         message: err instanceof Error ? err.message : String(err),
       });
     }
@@ -585,13 +628,13 @@ export default function App() {
       URL.revokeObjectURL(a.href);
       addToast({
         kind: "success",
-        title: ".sgoutfit.json downloaded!",
-        message: "Ready to import in Save Garage's Outfit Editor.",
+        title: t.jsonDownloaded,
+        message: t.jsonDownloadedMsg,
       });
     } catch (err) {
       addToast({
         kind: "error",
-        title: "Failed to export file",
+        title: t.exportError,
         message: err instanceof Error ? err.message : String(err),
       });
     }
@@ -603,7 +646,7 @@ export default function App() {
     } catch (err) {
       addToast({
         kind: "error",
-        title: "Could not open folder",
+        title: t.openFolderError,
         message: err instanceof Error ? err.message : String(err),
       });
     }
@@ -633,10 +676,13 @@ export default function App() {
         selectedSaveDir={selectedSaveDir}
         onSelectSave={handleSelectSave}
         onAddCustomDir={handleAddCustomDir}
+        lang={lang}
+        onChangeLang={handleChangeLang}
+        t={t}
         gameRunning={gameRunning}
         backupCount={backups.length}
         loading={loadingInit}
-        onRefresh={() => loadAll(selectedSaveDir)}
+        onRefresh={() => loadAll(selectedSaveDir, lang)}
         onOpenBackups={() => setBackupsOpen(true)}
         onOpenSaveFolder={() => handleOpenFolder("save")}
       />
@@ -649,6 +695,7 @@ export default function App() {
           fetching={fetching}
           history={history}
           activeFitId={activeFit?.id}
+          t={t}
         />
 
         <div className="grid items-start gap-5 lg:grid-cols-12">
@@ -676,6 +723,8 @@ export default function App() {
               onDownloadSgoutfit={handleDownloadSgoutfit}
               onZoomImage={setZoomUrl}
               fetching={fetching}
+              lang={lang}
+              t={t}
             />
           </div>
 
@@ -692,10 +741,12 @@ export default function App() {
               applying={applying}
               onApply={handleApply}
               onClearSlot={handleClearSlot}
-              onCopySlotSg2={(code, label) => handleCopyText(code, `${label} SG2 copied!`)}
+              onCopySlotSg2={(code, label) => handleCopyText(code, fmt(t.slotSg2Copied, { label }))}
               onCopyCurrentSg2={handleCopyCurrentSg2}
               onDownloadSgoutfit={handleDownloadSgoutfit}
               gameRunning={gameRunning}
+              lang={lang}
+              t={t}
             />
           </div>
         </div>
@@ -708,12 +759,14 @@ export default function App() {
         onRestore={(id) => handleRestoreBackup(id)}
         onOpenFolder={() => handleOpenFolder("backups")}
         gameRunning={gameRunning}
+        t={t}
       />
 
       <ToastContainer
         toasts={toasts}
         onDismiss={dismissToast}
         onUndo={(backupId, toastId) => handleRestoreBackup(backupId, toastId)}
+        t={t}
       />
 
       {/* Fullscreen Image Lightbox */}

@@ -15,6 +15,7 @@ import {
   Users,
 } from "lucide-react";
 import { proxyImageUrl } from "../api";
+import { fmt, type LangCode, type TranslationDict } from "../i18n";
 import type { CharacterKey, FitMeta, MappedItem, OutfitLabel } from "../types";
 
 interface FitInspectorProps {
@@ -40,35 +41,36 @@ interface FitInspectorProps {
   onDownloadSgoutfit: () => void;
   onZoomImage: (url: string) => void;
   fetching: boolean;
+  lang: LangCode;
+  t: TranslationDict;
 }
 
-const CAT_LABELS: Record<string, string> = {
-  tops: "Top",
-  bottoms: "Bottoms",
-  shoes: "Footwear",
-  hats: "Headwear",
-  glasses: "Eyewear",
-  jewellery: "Jewellery",
-  piercings: "Piercing",
-  underwear: "Underwear",
-  outerwear: "Outerwear",
-  dresses: "Dress",
-  masks: "Mask",
-  gloves: "Gloves",
-  watches: "Watch",
-  bags: "Bag",
-  cosmetics: "Cosmetic",
-  tattoo: "Tattoo",
-};
+function getCategoryLabel(cat: string | undefined, t: TranslationDict): string {
+  const key = `cat_${cat || "other"}` as keyof TranslationDict;
+  return (t[key] as string) || cat || t.cat_other;
+}
 
-const BARBER_LABELS: Record<string, string> = {
-  style: "Hairstyle",
-  colour: "Hair Color",
-  beard: "Beard",
-  beardColour: "Beard Color",
-  brows: "Eyebrows",
-  lashes: "Eyelashes",
-};
+function getBarberLabel(kind: string | undefined, t: TranslationDict): string {
+  const key = `barber_${kind || "other"}` as keyof TranslationDict;
+  return (t[key] as string) || t.barber_other;
+}
+
+function getUnsupportedReason(ui: MappedItem, t: TranslationDict): string {
+  const code = (ui.errorCode || "").toLowerCase();
+  if (code === "tattoo" || ui.category === "tattoo") return t.reason_tattoo;
+  if (code === "not_found") return t.reason_not_found;
+  if (code === "unverified_garment") {
+    if (ui.category === "cosmetics") return t.reason_cosmetics;
+    if (ui.category === "piercings") return t.reason_piercings;
+    return t.reason_unverified_garment;
+  }
+  if (code === "hides_outfit") return t.reason_hides_outfit;
+  if (code === "garment_dropped") return t.reason_garment_dropped;
+  if (code === "not_compatible") return t.reason_not_compatible;
+  if (code === "not_shown") return t.reason_not_shown;
+  if (code === "slot_clash") return t.reason_slot_clash;
+  return ui.reason || t.reason_unverified_garment;
+}
 
 export function FitInspector({
   fit,
@@ -93,6 +95,8 @@ export function FitInspector({
   onDownloadSgoutfit,
   onZoomImage,
   fetching,
+  lang,
+  t,
 }: FitInspectorProps) {
   if (fetching) {
     return (
@@ -100,9 +104,9 @@ export function FitInspector({
         <div className="sunset-gradient mb-4 h-12 w-12 animate-spin rounded-full p-0.5">
           <div className="h-full w-full rounded-full bg-[#0f111c]" />
         </div>
-        <h3 className="text-base font-bold text-white">Extracting outfit from gtafits.com...</h3>
+        <h3 className="text-base font-bold text-white">{t.extractingTitle}</h3>
         <p className="mt-1.5 max-w-sm text-xs text-slate-400">
-          Mapping every garment and accessory against Save Garage's catalogue and validating against your active save.
+          {t.extractingDesc}
         </p>
       </div>
     );
@@ -114,16 +118,15 @@ export function FitInspector({
         <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-white/[0.08] bg-white/[0.04]">
           <Sparkles className="h-7 w-7 text-fuchsia-400" />
         </div>
-        <h2 className="text-xl font-bold text-white">Paste a gtafits.com link above</h2>
+        <h2 className="text-xl font-bold text-white">{t.emptyTitle}</h2>
         <p className="mt-2 max-w-md text-sm leading-relaxed text-slate-400">
-          The studio reads the character, preview photo, and piece list, matches them to Save Garage's
-          GTA VI catalogue, and writes directly to any slot you choose — always backed up first.
+          {t.emptyDesc}
         </p>
         <div className="mt-6 grid w-full max-w-md grid-cols-3 gap-2.5 text-left">
           {[
-            { label: "Live Validation", desc: "outfiteditor.check" },
-            { label: "Safe Backup", desc: "Header 0 + 1" },
-            { label: "SG2 Export", desc: "Share ready" },
+            { label: t.liveValidation, desc: "outfiteditor.check" },
+            { label: t.safeBackup, desc: "Header 0 + 1" },
+            { label: t.sg2Export, desc: "Share ready" },
           ].map((b) => (
             <div
               key={b.label}
@@ -171,7 +174,7 @@ export function FitInspector({
                 <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 transition group-hover:opacity-100" />
                 <span className="absolute bottom-2.5 right-2.5 flex items-center gap-1 rounded-lg bg-black/70 px-2 py-1 text-[10px] font-semibold text-white opacity-0 backdrop-blur transition group-hover:opacity-100">
                   <Maximize2 className="h-3 w-3" />
-                  Zoom
+                  {t.zoom}
                 </span>
               </button>
             ) : (
@@ -182,14 +185,14 @@ export function FitInspector({
           </div>
 
           {/* Info */}
-          <div className="flex flex-1 flex-col justify-between p-5">
+          <div className="flex min-w-0 flex-1 flex-col justify-between p-5">
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {isDuo ? (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-rose-500/25 to-sky-500/25 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-fuchsia-200 ring-1 ring-fuchsia-400/35">
+                    <span className="inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-full bg-gradient-to-r from-rose-500/25 to-sky-500/25 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-fuchsia-200 ring-1 ring-fuchsia-400/35">
                       <Users className="h-3 w-3" />
-                      Couple Fit
+                      {t.coupleFit}
                     </span>
                   ) : (
                     <span
@@ -208,7 +211,7 @@ export function FitInspector({
                   {fit.likes > 0 && (
                     <span className="flex items-center gap-1 text-xs font-medium text-rose-300">
                       <Heart className="h-3.5 w-3.5 fill-rose-400/40" />
-                      {fit.likes.toLocaleString("en-US")}
+                      {fit.likes.toLocaleString(lang)}
                     </span>
                   )}
                 </div>
@@ -276,7 +279,10 @@ export function FitInspector({
                 >
                   <Users className="h-3 w-3" />
                   <span>
-                    Switch to {partner === "lucia" ? "Lucia" : "Jason"} ({partnerInfo.wardrobe}p) to apply partner outfit
+                    {fmt(t.switchToPartner, {
+                      char: partner === "lucia" ? "Lucia" : "Jason",
+                      n: partnerInfo.wardrobe,
+                    })}
                   </span>
                 </button>
               )}
@@ -303,7 +309,7 @@ export function FitInspector({
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 text-slate-400 hover:text-white"
                 >
-                  Open on gtafits.com
+                  {t.openOnGtafits}
                   <ExternalLink className="h-3 w-3" />
                 </a>
               </div>
@@ -312,18 +318,18 @@ export function FitInspector({
               <div className="mt-4 flex flex-wrap gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-lg border border-teal-500/25 bg-teal-500/10 px-2.5 py-1 text-[11px] font-semibold text-teal-300">
                   <CheckCircle2 className="h-3.5 w-3.5" />
-                  {enabledCount} ready piece{enabledCount === 1 ? "" : "s"}
+                  {fmt(enabledCount === 1 ? t.readyPiece : t.readyPieces, { n: enabledCount })}
                 </span>
                 {barberItems.length > 0 && (
                   <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-300">
                     <Scissors className="h-3.5 w-3.5" />
-                    {barberItems.length} barber
+                    {fmt(t.barberCount, { n: barberItems.length })}
                   </span>
                 )}
                 {unsupportedItems.length > 0 && (
                   <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-500/30 bg-slate-500/15 px-2.5 py-1 text-[11px] font-semibold text-slate-300">
                     <Info className="h-3.5 w-3.5" />
-                    {unsupportedItems.length} in-game only
+                    {fmt(t.inGameOnly, { n: unsupportedItems.length })}
                   </span>
                 )}
               </div>
@@ -338,7 +344,7 @@ export function FitInspector({
                 className="flex items-center gap-1.5 rounded-lg border border-white/[0.1] bg-white/[0.05] px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.1] hover:text-white disabled:opacity-40 cursor-pointer"
               >
                 <Copy className="h-3.5 w-3.5 text-fuchsia-300" />
-                Copy SG2
+                {t.copySg2}
               </button>
               <button
                 type="button"
@@ -367,7 +373,7 @@ export function FitInspector({
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Shirt className="h-4 w-4 text-teal-400" />
-            <h3 className="text-sm font-bold text-white">Wardrobe Pieces</h3>
+            <h3 className="text-sm font-bold text-white">{t.wardrobePieces}</h3>
             <span className="rounded-full bg-white/[0.08] px-2 py-0.5 text-[11px] font-bold text-slate-300">
               {enabledCount}/{wardrobeItems.length}
             </span>
@@ -375,11 +381,11 @@ export function FitInspector({
               <button
                 type="button"
                 onClick={onUncheckUntested}
-                title="Uncheck pieces with untested wear states so GTA VI won't hide the outfit in-game."
+                title={t.skipUntestedTooltip}
                 className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-200 transition hover:bg-amber-500/25 hover:text-amber-100 cursor-pointer"
               >
                 <AlertTriangle className="h-3 w-3 text-amber-300" />
-                <span>Skip untested ({enabledUntestedCount})</span>
+                <span>{fmt(t.skipUntested, { n: enabledUntestedCount })}</span>
               </button>
             )}
           </div>
@@ -388,7 +394,7 @@ export function FitInspector({
           <div className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-black/30 px-2.5 py-1">
             <Tag className="h-3.5 w-3.5 text-amber-300 shrink-0" />
             <span className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-              Name:
+              {t.nameLabel}
             </span>
             <select
               value={selectedLabel}
@@ -407,14 +413,14 @@ export function FitInspector({
         <div className="flex flex-col gap-2">
           {wardrobeItems.length === 0 && (
             <div className="rounded-xl border border-dashed border-white/[0.1] p-5 text-center text-xs text-slate-400">
-              No compatible wardrobe pieces were found for {character === "lucia" ? "Lucia" : "Jason"}.
+              {fmt(t.noCompatiblePieces, { char: character === "lucia" ? "Lucia" : "Jason" })}
             </div>
           )}
 
           {wardrobeItems.map(({ item, idx }) => {
             const validCandidates = (item.candidates || []).filter((c) => c.valid);
             const showStates = (item.availableStates || []).length > 1;
-            const catName = CAT_LABELS[item.category || ""] || item.category || "Piece";
+            const catName = getCategoryLabel(item.category, t);
 
             return (
               <div
@@ -452,26 +458,26 @@ export function FitInspector({
                       </span>
                       {item.owned ? (
                         <span className="rounded-md bg-teal-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-teal-300">
-                          Owned
+                          {t.owned}
                         </span>
                       ) : (
                         <span className="rounded-md bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-300">
-                          Auto-add
+                          {t.autoAdd}
                         </span>
                       )}
                       {item.untested && (
                         <span
-                          title="Wear state not yet verified in-game — GTA VI may hide the whole outfit if rejected. Try another state or uncheck this piece."
+                          title={t.untestedStateTooltip}
                           className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200 cursor-help"
                         >
                           <AlertTriangle className="h-2.5 w-2.5 text-amber-300" />
-                          Untested state
+                          {t.untestedState}
                         </span>
                       )}
                       {item.enabled && item.clash && (
                         <span className="inline-flex items-center gap-1 rounded-md bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-300">
                           <AlertTriangle className="h-3 w-3" />
-                          Slot clash
+                          {t.slotClash}
                         </span>
                       )}
                     </div>
@@ -481,7 +487,7 @@ export function FitInspector({
                         item.name &&
                         item.displayName.trim().toLowerCase() !== item.name.trim().toLowerCase() && (
                           <span className="font-sans text-slate-400">
-                            • Save Garage: {item.displayName}
+                            • {fmt(t.saveGarageLabel, { name: item.displayName })}
                           </span>
                         )}
                       {item.warnings && item.warnings.length > 0 && (
@@ -539,11 +545,10 @@ export function FitInspector({
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
               <div>
                 <div className="text-xs font-bold text-rose-200">
-                  Allow slot clash (experimental)
+                  {t.allowSlotClashTitle}
                 </div>
                 <p className="text-[11px] text-rose-200/75">
-                  Two pieces share the same wardrobe slot. Uncheck one for maximum safety, or enable
-                  this toggle at your own risk.
+                  {t.allowSlotClashDesc}
                 </p>
               </div>
             </div>
@@ -573,7 +578,7 @@ export function FitInspector({
                 <div className="flex items-center gap-2">
                   <Scissors className="h-4 w-4 text-amber-300" />
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200">
-                    Hair & Barber
+                    {t.hairAndBarber}
                   </h3>
                 </div>
 
@@ -587,7 +592,7 @@ export function FitInspector({
                         : "bg-white/[0.06] text-slate-400 hover:text-slate-200"
                     }`}
                   >
-                    <span>{applyBarber ? "Apply together: ON" : "Apply together: OFF"}</span>
+                    <span>{applyBarber ? t.applyTogetherOn : t.applyTogetherOff}</span>
                   </button>
                 )}
               </div>
@@ -603,17 +608,17 @@ export function FitInspector({
                         {bi.displayName || bi.name}
                       </div>
                       <div className="text-[10px] text-amber-300/75">
-                        {BARBER_LABELS[bi.barberKind || ""] || "Barber"} • #{bi.id}
+                        {getBarberLabel(bi.barberKind, t)} • #{bi.id}
                       </div>
                     </div>
                     <span className="shrink-0 rounded-md bg-amber-500/15 px-2 py-0.5 text-[10px] font-semibold text-amber-200">
-                      {bi.canApply ? (applyBarber ? "Will apply" : "Optional") : "In-game"}
+                      {bi.canApply ? (applyBarber ? t.willApply : t.optional) : t.inGame}
                     </span>
                   </div>
                 ))}
               </div>
               <p className="mt-2.5 text-[11px] leading-snug text-slate-400">
-                Hairstyle and color aren't stored inside outfit slots: enabling this changes the character globally.
+                {t.barberFootnote}
               </p>
             </div>
           )}
@@ -623,7 +628,7 @@ export function FitInspector({
               <div className="mb-3 flex items-center gap-2">
                 <Info className="h-4 w-4 text-slate-400" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-slate-200">
-                  Apply In-Game
+                  {t.applyInGame}
                 </h3>
               </div>
 
@@ -644,10 +649,10 @@ export function FitInspector({
                             : "bg-slate-500/20 text-slate-300"
                         }`}
                       >
-                        {ui.category === "tattoo" ? "Tattoo" : "In-game"}
+                        {ui.category === "tattoo" ? t.tattoo : t.inGame}
                       </span>
                     </div>
-                    <p className="mt-0.5 text-[11px] text-slate-400">{ui.reason}</p>
+                    <p className="mt-0.5 text-[11px] text-slate-400">{getUnsupportedReason(ui, t)}</p>
                   </div>
                 ))}
               </div>

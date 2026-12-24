@@ -1,5 +1,6 @@
 import { ClipboardPaste, Heart, Link2, Loader2, Search, Sparkles } from "lucide-react";
 import { proxyImageUrl } from "../api";
+import type { TranslationDict } from "../i18n";
 import type { HistoryEntry } from "../types";
 
 interface FitUrlBarProps {
@@ -9,6 +10,7 @@ interface FitUrlBarProps {
   fetching: boolean;
   history: HistoryEntry[];
   activeFitId?: string;
+  t: TranslationDict;
 }
 
 const EXAMPLE_URL = "https://gtafits.com/outfit/2847745239";
@@ -20,6 +22,7 @@ export function FitUrlBar({
   fetching,
   history,
   activeFitId,
+  t,
 }: FitUrlBarProps) {
   const handlePaste = async () => {
     try {
@@ -50,7 +53,7 @@ export function FitUrlBar({
             type="text"
             value={url}
             onChange={(e) => onUrlChange(e.target.value)}
-            placeholder="Paste a gtafits.com outfit link (e.g. https://gtafits.com/outfit/2847745239) or numeric ID..."
+            placeholder={t.urlPlaceholder}
             className="w-full rounded-xl border border-white/[0.1] bg-[#0b0d15]/90 py-3.5 pl-11 pr-24 text-sm text-white placeholder:text-slate-500 outline-none transition focus:border-fuchsia-500/60 focus:ring-2 focus:ring-fuchsia-500/20"
           />
           <button
@@ -59,7 +62,7 @@ export function FitUrlBar({
             className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.06] px-2.5 py-1.5 text-xs font-semibold text-slate-200 transition hover:bg-white/[0.12] hover:text-white cursor-pointer"
           >
             <ClipboardPaste className="h-3.5 w-3.5 text-amber-300" />
-            <span>Paste</span>
+            <span>{t.paste}</span>
           </button>
         </div>
 
@@ -71,12 +74,12 @@ export function FitUrlBar({
           {fetching ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              <span>Fetching...</span>
+              <span>{t.fetching}</span>
             </>
           ) : (
             <>
               <Search className="h-4 w-4" />
-              <span>Fetch Fit</span>
+              <span>{t.fetchFit}</span>
             </>
           )}
         </button>
@@ -85,7 +88,7 @@ export function FitUrlBar({
       {/* Quick chips: Example + History */}
       <div className="mt-3.5 flex flex-wrap items-center gap-2">
         <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mr-1">
-          {history.length > 0 ? "Recent:" : "Example:"}
+          {history.length > 0 ? t.recent : t.example}
         </span>
 
         {history.length === 0 && (
