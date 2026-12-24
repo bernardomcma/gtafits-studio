@@ -331,6 +331,15 @@ export default function App() {
     });
   };
 
+  const handleUncheckUntested = () => {
+    updateCharState(character, (prev) => {
+      const next = prev.mappedItems.map((it) =>
+        it.kind === "wardrobe" && it.untested ? { ...it, enabled: false } : it
+      );
+      return { ...prev, mappedItems: recalcClashes(next) };
+    });
+  };
+
   const handleChangeState = (index: number, newState: string) => {
     updateCharState(character, (prev) => ({
       ...prev,
@@ -652,6 +661,7 @@ export default function App() {
               onSwitchCharacter={handleSwitchFitCharacter}
               items={mappedItems}
               onToggleItem={handleToggleItem}
+              onUncheckUntested={handleUncheckUntested}
               onChangeState={handleChangeState}
               onChangeCandidate={handleChangeCandidate}
               allowSlotClash={allowSlotClash}

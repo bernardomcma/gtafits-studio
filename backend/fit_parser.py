@@ -60,6 +60,12 @@ VARIANT_SUFFIX_RE = re.compile(r"\s+#\d+\b")
 NON_ALNUM_RE = re.compile(r"[^a-z0-9]+")
 
 BASE_STATE = "44e21c90"
+EXTRA_STATE_NAMES = {
+    "1e2f0834": "footwear_alt (1e2f0834)",
+    "84ad9a62": "necklace_alt (84ad9a62)",
+    "69b66474": "necklace_alt2 (69b66474)",
+    "cb0c56d7": "shirt_alt (cb0c56d7)",
+}
 GENERIC_LABEL = "cbe62f7c"
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -413,11 +419,12 @@ def fetch_gtafits_outfit(url_or_id: str) -> dict[str, Any]:
 
 
 def _state_name(state_hex: str) -> str:
+    low = state_hex.lower()
     try:
-        val = int(state_hex, 16)
+        val = int(low, 16)
     except ValueError:
         return state_hex
-    return equip.STATES.get(val) or state_hex
+    return equip.STATES.get(val) or EXTRA_STATE_NAMES.get(low) or state_hex
 
 
 def _format_feature_error(err_code: str, cat: str | None = None) -> str:
@@ -441,7 +448,12 @@ def _format_feature_error(err_code: str, cat: str | None = None) -> str:
     return f"Not allowed in saved outfits ({err_code})."
 
 
-def _candidate_states(gid: str, char_ed: dict[str, Any]) -> list[dict[str, str]]:
+def _candidate_states(
+    gid: str,
+    char_ed: dict[str, Any],
+    who: str = "",
+    slot_hex: str = "",
+) -> list[dict[str, str]]:
     ordered: list[str] = []
 
     def push(st: Any) -> None:
@@ -466,6 +478,15 @@ def _candidate_states(gid: str, char_ed: dict[str, Any]) -> list[dict[str, str]]
             push(s)
     elif isinstance(guess, str):
         push(guess)
+
+    if who and slot_hex:
+        try:
+            slot_int = int(slot_hex, 16)
+            seen_by = equip.STATES_SEEN_BY.get(who, {}).get(slot_int) or {}
+            for st_hex, _cnt in sorted(seen_by.items(), key=lambda kv: (-kv[1], kv[0])):
+                push(st_hex)
+        except ValueError:
+            pass
 
     push(BASE_STATE)
     return [{"hash": st, "name": _state_name(st)} for st in ordered]
@@ -589,7 +610,8 @@ def map_fit_to_save(
 
             for cand in ranked:
                 cid = cand["id"]
-                c_states = _candidate_states(cid, char_ed)
+                c_slot = str(cand.get("s") or "")
+                c_states = _candidate_states(cid, char_ed, who, c_slot)
                 def_st = c_states[0]["hash"] if c_states else BASE_STATE
                 test_edit = {
                     "xbox": True,
@@ -625,7 +647,11 @@ def map_fit_to_save(
                         "tags": list(cand.get("tg") or []),
                         "defaultState": def_st,
                         "availableStates": c_states,
-                        "untested": cid in untested_set,
+                        "untested": bool(
+                            (cid in untested_set)
+                            or ("untested_state" in c_notes)
+                            or ("unknown_state" in c_notes)
+                        ),
                         "valid": c_ok,
                         "notes": c_notes,
                         "error": c_err,
@@ -646,7 +672,8 @@ def map_fit_to_save(
                 enabled = cid not in seen_enabled_ids
                 if enabled:
                     seen_enabled_ids.add(cid)
-                chosen_states = _candidate_states(cid, char_ed)
+                chosen_slot = str(chosen.get("s") or "")
+                chosen_states = _candidate_states(cid, char_ed, who, chosen_slot)
                 mapped_items.append(
                     {
                         "name": name,
@@ -656,9 +683,13 @@ def map_fit_to_save(
                         "id": cid,
                         "displayName": _item_display_name(chosen),
                         "category": str(chosen.get("cat") or ""),
-                        "slotHash": str(chosen.get("s") or ""),
+                        "slotHash": chosen_slot,
                         "owned": cid in owned_set,
-                        "untested": cid in untested_set,
+                        "untested": bool(
+                            (cid in untested_set)
+                            or ("untested_state" in chosen_notes)
+                            or ("unknown_state" in chosen_notes)
+                        ),
                         "state": chosen_state,
                         "availableStates": chosen_states,
                         "warnings": chosen_notes,

@@ -25,6 +25,7 @@ interface FitInspectorProps {
   onSwitchCharacter: (ch: CharacterKey) => void;
   items: MappedItem[];
   onToggleItem: (index: number) => void;
+  onUncheckUntested: () => void;
   onChangeState: (index: number, newState: string) => void;
   onChangeCandidate: (index: number, candidateId: string) => void;
   allowSlotClash: boolean;
@@ -77,6 +78,7 @@ export function FitInspector({
   onSwitchCharacter,
   items,
   onToggleItem,
+  onUncheckUntested,
   onChangeState,
   onChangeCandidate,
   allowSlotClash,
@@ -142,6 +144,7 @@ export function FitInspector({
   const barberItems = items.filter((x) => x.kind === "barber");
   const unsupportedItems = items.filter((x) => x.kind === "unsupported");
   const enabledCount = wardrobeItems.filter((x) => x.item.enabled).length;
+  const enabledUntestedCount = wardrobeItems.filter((x) => x.item.enabled && x.item.untested).length;
   const hasClash = wardrobeItems.some((x) => x.item.enabled && x.item.clash);
   const canApplyAnyBarber = barberItems.some((x) => x.canApply);
   const partner: CharacterKey = character === "lucia" ? "jason" : "lucia";
@@ -368,6 +371,17 @@ export function FitInspector({
             <span className="rounded-full bg-white/[0.08] px-2 py-0.5 text-[11px] font-bold text-slate-300">
               {enabledCount}/{wardrobeItems.length}
             </span>
+            {enabledUntestedCount > 0 && (
+              <button
+                type="button"
+                onClick={onUncheckUntested}
+                title="Uncheck pieces with untested wear states so GTA VI won't hide the outfit in-game."
+                className="inline-flex items-center gap-1 rounded-full border border-amber-500/40 bg-amber-500/15 px-2.5 py-0.5 text-[11px] font-bold text-amber-200 transition hover:bg-amber-500/25 hover:text-amber-100 cursor-pointer"
+              >
+                <AlertTriangle className="h-3 w-3 text-amber-300" />
+                <span>Skip untested ({enabledUntestedCount})</span>
+              </button>
+            )}
           </div>
 
           {/* Label picker */}
@@ -409,6 +423,8 @@ export function FitInspector({
                   item.enabled
                     ? item.clash
                       ? "border-rose-500/45 bg-rose-500/10"
+                      : item.untested
+                      ? "border-amber-500/35 bg-amber-500/[0.06]"
                       : "border-white/[0.09] bg-white/[0.04]"
                     : "border-white/[0.04] bg-white/[0.015] opacity-55"
                 }`}
@@ -443,6 +459,15 @@ export function FitInspector({
                           Auto-add
                         </span>
                       )}
+                      {item.untested && (
+                        <span
+                          title="Wear state not yet verified in-game — GTA VI may hide the whole outfit if rejected. Try another state or uncheck this piece."
+                          className="inline-flex items-center gap-1 rounded-md border border-amber-500/30 bg-amber-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-amber-200 cursor-help"
+                        >
+                          <AlertTriangle className="h-2.5 w-2.5 text-amber-300" />
+                          Untested state
+                        </span>
+                      )}
                       {item.enabled && item.clash && (
                         <span className="inline-flex items-center gap-1 rounded-md bg-rose-500/20 px-1.5 py-0.5 text-[10px] font-semibold text-rose-300">
                           <AlertTriangle className="h-3 w-3" />
@@ -459,9 +484,6 @@ export function FitInspector({
                             • Save Garage: {item.displayName}
                           </span>
                         )}
-                      {item.untested && (
-                        <span className="font-sans text-amber-300/90">• Experimental state</span>
-                      )}
                       {item.warnings && item.warnings.length > 0 && (
                         <span className="font-sans text-amber-300/90">
                           • {item.warnings.join(", ")}

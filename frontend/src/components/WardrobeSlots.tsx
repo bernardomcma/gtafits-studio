@@ -61,6 +61,9 @@ export function WardrobeSlots({
   const slots = charW?.slots || [];
   const usedCount = slots.filter((s) => !s.empty).length;
   const activeSlotObj = slots.find((s) => s.slot === selectedSlot);
+  const hasUntestedRisk = Boolean(
+    preview?.notes?.some((n) => n === "untested_state" || n === "unknown_state")
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -266,14 +269,31 @@ export function WardrobeSlots({
             ) : preview?.ok ? (
               <div
                 className={`flex items-start gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs ${
-                  preview.targetSlotOccupied
+                  hasUntestedRisk
+                    ? "border-amber-500/40 bg-amber-500/10 text-amber-200"
+                    : preview.targetSlotOccupied
                     ? "border-amber-500/35 bg-amber-500/10 text-amber-200"
                     : "border-teal-500/35 bg-teal-500/10 text-teal-200"
                 }`}
               >
-                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                {hasUntestedRisk ? (
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />
+                ) : (
+                  <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                )}
                 <div>
-                  {preview.targetSlotOccupied ? (
+                  {hasUntestedRisk ? (
+                    <>
+                      <span className="font-semibold">
+                        {preview.targetSlotOccupied
+                          ? `Will overwrite Slot ${preview.slotNumber} — untested piece(s) enabled, GTA VI may hide this outfit in-game`
+                          : "Untested piece(s) enabled — GTA VI may hide this outfit in-game"}
+                      </span>
+                      <p className="mt-0.5 text-[11px] opacity-85">
+                        Click &lsquo;Skip untested&rsquo; on the left for a guaranteed-visible outfit, or try another wear state (e.g. footwear_alt / necklace_alt).
+                      </p>
+                    </>
+                  ) : preview.targetSlotOccupied ? (
                     <span className="font-semibold">
                       Will overwrite Slot {preview.slotNumber} ({preview.targetSlotPieces} pieces) — automatic backup will be created first.
                     </span>
