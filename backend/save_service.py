@@ -670,10 +670,11 @@ def preview_import(save_dir: str, payload: dict[str, Any]) -> dict[str, Any]:
 
     barber_preview = None
     if apply_barber and isinstance(barber_picks, dict):
+        allowed_kinds = tuple(barber.KINDS.get(who, ("style", "colour", "beard", "beardColour")))
         clean_bp = {
             k: str(v).lower()
             for k, v in barber_picks.items()
-            if k in ("style", "colour", "beard", "beardColour") and v
+            if k in allowed_kinds and v
         }
         if clean_bp:
             try:
@@ -742,10 +743,11 @@ def apply_import(save_dir: str, payload: dict[str, Any]) -> dict[str, Any]:
     combined_log = list(outfit_log)
 
     if apply_barber and isinstance(barber_picks, dict):
+        allowed_kinds = tuple(barber.KINDS.get(who, ("style", "colour", "beard", "beardColour")))
         clean_bp = {
             k: str(v).lower()
             for k, v in barber_picks.items()
-            if k in ("style", "colour", "beard", "beardColour") and v
+            if k in allowed_kinds and v
         }
         if clean_bp:
             new_jsav, b_log = barber.apply(new_jsav, {who: clean_bp})
@@ -891,6 +893,7 @@ def record_history(fit: dict[str, Any]) -> list[dict[str, Any]]:
         "author": fit.get("author") or "",
         "imageUrl": fit.get("imageUrl") or "",
         "character": fit.get("character") or "lucia",
+        "isDuo": bool(fit.get("isDuo")),
         "likes": int(fit.get("likes") or 0),
         "itemCount": len(fit.get("items") or []),
         "fetchedAt": dt.datetime.now().isoformat(),

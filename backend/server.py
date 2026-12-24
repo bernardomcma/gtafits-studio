@@ -152,7 +152,7 @@ class AppHandler(BaseHTTPRequestHandler):
                     save_dir = saves[0]["dir"]
                 fit = fit_parser.fetch_gtafits_outfit(url)
                 _, jsav, _ = save_service.load_save(save_dir)
-                mapped = fit_parser.map_fit_to_save(fit, jsav, char_override)
+                mapped = fit_parser.map_fit_both_characters(fit, jsav, char_override)
                 history = save_service.record_history(mapped["fit"])
                 self._send_json(200, {**mapped, "history": history})
                 return

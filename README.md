@@ -35,8 +35,10 @@ Finding great **GTA 6 outfits** on **gtafits.com** is easy — rebuilding them p
 
 | Feature | What it does |
 | :--- | :--- |
-| **One-click `gtafits.com` importer** | Parses public SSR outfit metadata (`application/ld+json`) from `gtafits.com/outfit/<id>` — title, creator, likes, tags, character, preview photo, and every listed item. |
-| **Smart Save Garage mapping** | Separates **Wardrobe Pieces** (with style/state selectors and ownership status), **Hair & Barber** options (optional global toggle), and **In-Game Only** items (makeup, cosmetics, unsupported piercings) so one unverified item never breaks an entire outfit. |
+| **One-click `gtafits.com` importer** | Parses public SSR outfit metadata (`application/ld+json`) and item tables from `gtafits.com/outfit/<id>` — title, creator, likes, tags, character, preview photo, and exact 8-char game hashes for every piece. |
+| **Couple / Duo fit support (`Lucia + Jason`)** | Automatically detects dual-character fits, splits items cleanly between **Lucia** and **Jason** with zero cross-character leaks, and lets you switch instantly (`0ms`) to apply each partner's outfit to its own slot. |
+| **Exact game hash matching** | Resolves garments using the 8-hex-char IDs embedded in `gtafits.com` artwork URLs (`renders-v2` / `icons-v1`) with name fallback — eliminating name mismatches (e.g. `Straight Pressed Crease Pants` ↔ `Loose Linen Pants`). |
+| **Smart Save Garage mapping** | Separates **Wardrobe Pieces** (with style/state selectors and ownership status), **Hair & Barber** options (hairstyles, colors, beards, beard colors, eyebrows, eyelashes), and **In-Game Only** items (tattoos, makeup, cosmetics, unsupported piercings). |
 | **Lucia & Jason 10-slot wardrobe grid** | Displays all 10 visible in-game saved outfit slots per character, filters out hidden slots, lets you inspect pieces inside each slot, copy a slot's SG2 code, or safely clear a slot. |
 | **SG2 & `.sgoutfit.json` export** | Generates and copies live **Save Garage `SG2`** share codes or downloads `.sgoutfit.json` files for sharing with friends or importing inside Save Garage. |
 | **Automatic backups & restore** | Creates a timestamped backup before every outfit write or slot clear, with one-click restore inside the **Automatic Backups** drawer. |
@@ -51,6 +53,11 @@ Finding great **GTA 6 outfits** on **gtafits.com** is easy — rebuilding them p
 Preview an imported outfit, toggle individual garments or barber options, check ownership against your active save, copy the generated **SG2** share code, and apply directly to any **Lucia** or **Jason** slot.
 
 ![GTA Fits Studio Main Workspace](docs/media/hero-workspace.png)
+
+### Couple / Duo Fits (`Lucia + Jason`)
+Dual-character outfits from `gtafits.com` are automatically detected and split cleanly using exact 8-char game hashes — toggle instantly between **Lucia** and **Jason** with separate per-character slot selection, Barber support (hairstyles, colors, beards, brows, lashes), and dedicated Tattoo badges.
+
+![GTA Fits Studio Couple Fit Support](docs/media/couple-fit.png)
 
 ### Automatic Backups Drawer
 Every write or slot clear creates a reversible snapshot with character, slot number, save version, size, and timestamp — restore in one click whenever you need.
@@ -187,7 +194,7 @@ gtafits-studio/
 
 - **[Save Garage](https://savegarage.dev)** by **NotHGM** — save decryption/re-signing, garment catalogue, SG2 outfit share format, and outfit editor engine.
 - **[gtafits.com](https://gtafits.com)** — community GTA VI outfit gallery and creator showcase.
-- Sample outfit featured in screenshots: [`@notrllysage's fit`](https://gtafits.com/outfit/2847745239) on gtafits.com.
+- Sample outfits featured in screenshots: [`@notrllysage's fit`](https://gtafits.com/outfit/2847745239) and [`u/KidFrankie3's fit 1`](https://gtafits.com/outfit/1706315415) on gtafits.com.
 
 ---
 

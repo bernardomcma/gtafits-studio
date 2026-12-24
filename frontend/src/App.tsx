@@ -60,6 +60,26 @@ function recalcClashes(list: MappedItem[]): MappedItem[] {
   });
 }
 
+interface PerCharFitState {
+  mappedItems: MappedItem[];
+  selectedSlot: string;
+  selectedLabel: string;
+  allowSlotClash: boolean;
+  applyBarber: boolean;
+  appliedSlotNumber: number | null;
+}
+
+function makeEmptyCharState(slot = ""): PerCharFitState {
+  return {
+    mappedItems: [],
+    selectedSlot: slot,
+    selectedLabel: GENERIC_LABEL,
+    allowSlotClash: false,
+    applyBarber: false,
+    appliedSlotNumber: null,
+  };
+}
+
 export default function App() {
   const [saves, setSaves] = useState<SaveEntry[]>([]);
   const [selectedSaveDir, setSelectedSaveDir] = useState("");
@@ -74,12 +94,29 @@ export default function App() {
   const [loadingInit, setLoadingInit] = useState(true);
 
   const [activeFit, setActiveFit] = useState<FitMeta | null>(null);
-  const [mappedItems, setMappedItems] = useState<MappedItem[]>([]);
+  const [isDuoFit, setIsDuoFit] = useState(false);
   const [character, setCharacter] = useState<CharacterKey>("lucia");
-  const [selectedSlot, setSelectedSlot] = useState("");
-  const [selectedLabel, setSelectedLabel] = useState(GENERIC_LABEL);
-  const [allowSlotClash, setAllowSlotClash] = useState(false);
-  const [applyBarber, setApplyBarber] = useState(false);
+  const [perCharState, setPerCharState] = useState<Record<CharacterKey, PerCharFitState>>({
+    lucia: makeEmptyCharState(),
+    jason: makeEmptyCharState(),
+  });
+
+  const currentCharState = perCharState[character];
+  const mappedItems = currentCharState.mappedItems;
+  const selectedSlot = currentCharState.selectedSlot;
+  const selectedLabel = currentCharState.selectedLabel;
+  const allowSlotClash = currentCharState.allowSlotClash;
+  const applyBarber = currentCharState.applyBarber;
+
+  const updateCharState = useCallback(
+    (ch: CharacterKey, updater: (prev: PerCharFitState) => PerCharFitState) => {
+      setPerCharState((prev) => ({
+        ...prev,
+        [ch]: updater(prev[ch]),
+      }));
+    },
+    []
+  );
 
   const [preview, setPreview] = useState<PreviewResponse | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -127,10 +164,18 @@ export default function App() {
         if (targetDir) {
           const w = await getWardrobe(targetDir);
           setWardrobe(w);
-          setSelectedSlot((prev) => {
-            const cw = w.characters[character];
-            if (prev && cw.slots.some((s) => s.slot === prev && !s.worn)) return prev;
-            return pickDefaultSlot(cw.slots);
+          setPerCharState((prev) => {
+            const next = { ...prev };
+            for (const ch of ["lucia", "jason"] as CharacterKey[]) {
+              const cw = w.characters[ch];
+              const prevSlot = prev[ch].selectedSlot;
+              const valid = prevSlot && cw.slots.some((s) => s.slot === prevSlot && !s.worn);
+              next[ch] = {
+                ...prev[ch],
+                selectedSlot: valid ? prevSlot : pickDefaultSlot(cw.slots),
+              };
+            }
+            return next;
           });
         }
       } catch (err) {
@@ -143,7 +188,7 @@ export default function App() {
         setLoadingInit(false);
       }
     },
-    [addToast, character]
+    [addToast]
   );
 
   useEffect(() => {
@@ -165,7 +210,21 @@ export default function App() {
     try {
       const w = await getWardrobe(dir);
       setWardrobe(w);
-      setSelectedSlot(pickDefaultSlot(w.characters[character].slots));
+      setPerCharState((prev) => ({
+        lucia: {
+          ...prev.lucia,
+          selectedSlot: pickDefaultSlot(w.characters.lucia.slots),
+          appliedSlotNumber: null,
+        },
+        jason: {
+          ...prev.jason,
+          selectedSlot: pickDefaultSlot(w.characters.jason.slots),
+          appliedSlotNumber: null,
+        },
+      }));
+      if (activeFit) {
+        await handleFetch(activeFit.url, character, dir, w);
+      }
     } catch (err) {
       addToast({
         kind: "error",
@@ -199,28 +258,55 @@ export default function App() {
   };
 
   const handleSelectCharacter = (ch: CharacterKey) => {
+    if (ch === character) return;
     setCharacter(ch);
-    setSelectedSlot(pickDefaultSlot(wardrobe?.characters[ch]?.slots));
+    const cwSlots = wardrobe?.characters[ch]?.slots;
+    if (cwSlots) {
+      updateCharState(ch, (prev) => {
+        const valid = prev.selectedSlot && cwSlots.some((s) => s.slot === prev.selectedSlot && !s.worn);
+        return valid ? prev : { ...prev, selectedSlot: pickDefaultSlot(cwSlots) };
+      });
+    }
   };
 
-  const handleFetch = async (overrideUrl?: string, charOverride?: CharacterKey) => {
+  const handleFetch = async (
+    overrideUrl?: string,
+    charOverride?: CharacterKey,
+    saveDirOverride?: string,
+    wardrobeOverride?: WardrobeData
+  ) => {
     const targetUrl = (overrideUrl ?? url).trim();
-    if (!targetUrl || !selectedSaveDir) return;
+    const targetSaveDir = saveDirOverride || selectedSaveDir;
+    const activeWardrobe = wardrobeOverride || wardrobe;
+    if (!targetUrl || !targetSaveDir) return;
     setFetching(true);
-    setAllowSlotClash(false);
-    setApplyBarber(false);
     try {
-      const res = await fetchFit(targetUrl, selectedSaveDir, charOverride);
+      const res = await fetchFit(targetUrl, targetSaveDir, charOverride);
       setActiveFit(res.fit);
-      setMappedItems(recalcClashes(res.mappedItems));
+      setIsDuoFit(Boolean(res.isDuo ?? res.fit.isDuo));
       setCharacter(res.character);
       setHistory(res.history);
-      setSelectedLabel(GENERIC_LABEL);
-      setSelectedSlot((prev) => {
-        const slots = wardrobe?.characters[res.character]?.slots;
-        if (!slots) return prev;
-        if (charOverride && prev && slots.some((s) => s.slot === prev && !s.worn)) return prev;
-        return pickDefaultSlot(slots);
+
+      const luciaRaw = res.byCharacter?.lucia?.mappedItems || (res.character === "lucia" ? res.mappedItems : []);
+      const jasonRaw = res.byCharacter?.jason?.mappedItems || (res.character === "jason" ? res.mappedItems : []);
+
+      setPerCharState({
+        lucia: {
+          mappedItems: recalcClashes(luciaRaw),
+          selectedSlot: pickDefaultSlot(activeWardrobe?.characters.lucia?.slots),
+          selectedLabel: GENERIC_LABEL,
+          allowSlotClash: false,
+          applyBarber: false,
+          appliedSlotNumber: null,
+        },
+        jason: {
+          mappedItems: recalcClashes(jasonRaw),
+          selectedSlot: pickDefaultSlot(activeWardrobe?.characters.jason?.slots),
+          selectedLabel: GENERIC_LABEL,
+          allowSlotClash: false,
+          applyBarber: false,
+          appliedSlotNumber: null,
+        },
       });
       if (!overrideUrl) setUrl(res.fit.url);
     } catch (err) {
@@ -235,30 +321,26 @@ export default function App() {
   };
 
   const handleSwitchFitCharacter = (ch: CharacterKey) => {
-    if (ch === character) return;
-    setCharacter(ch);
-    setSelectedSlot(pickDefaultSlot(wardrobe?.characters[ch]?.slots));
-    if (activeFit) {
-      handleFetch(activeFit.url, ch);
-    }
+    handleSelectCharacter(ch);
   };
 
   const handleToggleItem = (index: number) => {
-    setMappedItems((prev) => {
-      const next = prev.map((it, i) => (i === index ? { ...it, enabled: !it.enabled } : it));
-      return recalcClashes(next);
+    updateCharState(character, (prev) => {
+      const next = prev.mappedItems.map((it, i) => (i === index ? { ...it, enabled: !it.enabled } : it));
+      return { ...prev, mappedItems: recalcClashes(next) };
     });
   };
 
   const handleChangeState = (index: number, newState: string) => {
-    setMappedItems((prev) =>
-      prev.map((it, i) => (i === index ? { ...it, state: newState } : it))
-    );
+    updateCharState(character, (prev) => ({
+      ...prev,
+      mappedItems: prev.mappedItems.map((it, i) => (i === index ? { ...it, state: newState } : it)),
+    }));
   };
 
   const handleChangeCandidate = (index: number, candidateId: string) => {
-    setMappedItems((prev) => {
-      const next = prev.map((it, i) => {
+    updateCharState(character, (prev) => {
+      const next = prev.mappedItems.map((it, i) => {
         if (i !== index || !it.candidates) return it;
         const cand = it.candidates.find((c) => c.id === candidateId);
         if (!cand) return it;
@@ -275,7 +357,7 @@ export default function App() {
           warnings: cand.notes,
         };
       });
-      return recalcClashes(next);
+      return { ...prev, mappedItems: recalcClashes(next) };
     });
   };
 
@@ -373,12 +455,19 @@ export default function App() {
         fitUrl: activeFit.url,
       });
       setWardrobe(res.wardrobe);
+      updateCharState(character, (prev) => ({ ...prev, appliedSlotNumber: res.slotNumber }));
       const bks = await getBackups();
       setBackups(bks.backups || []);
+      const partner: CharacterKey = character === "lucia" ? "jason" : "lucia";
+      const partnerWardrobeCount = perCharState[partner].mappedItems.filter((x) => x.kind === "wardrobe").length;
+      const partnerPending = isDuoFit && partnerWardrobeCount > 0 && perCharState[partner].appliedSlotNumber === null;
+      const partnerHint = partnerPending
+        ? ` Switch to ${partner === "lucia" ? "Lucia" : "Jason"} (${partnerWardrobeCount} piece${partnerWardrobeCount === 1 ? "" : "s"}) to apply the partner outfit too.`
+        : "";
       addToast({
         kind: "success",
         title: `Fit applied to Slot ${res.slotNumber} (${character === "lucia" ? "Lucia" : "Jason"})!`,
-        message: `${enabledKits.length} pieces written with verified Save Game Header.`,
+        message: `${enabledKits.length} pieces written with verified Save Game Header.${partnerHint}`,
         undoBackupId: res.backup.id,
       });
     } catch (err) {
@@ -511,6 +600,19 @@ export default function App() {
     }
   };
 
+  const duoSummary = useMemo(() => {
+    if (!activeFit) return null;
+    const summarize = (ch: CharacterKey) => ({
+      wardrobe: perCharState[ch].mappedItems.filter((x) => x.kind === "wardrobe").length,
+      barber: perCharState[ch].mappedItems.filter((x) => x.kind === "barber").length,
+      appliedSlot: perCharState[ch].appliedSlotNumber,
+    });
+    return {
+      lucia: summarize("lucia"),
+      jason: summarize("jason"),
+    };
+  }, [activeFit, perCharState]);
+
   const labels = wardrobe?.characters[character]?.labels || [
     { hash: GENERIC_LABEL, name: "Outfit" },
   ];
@@ -544,6 +646,8 @@ export default function App() {
           <div className="lg:col-span-6 xl:col-span-6">
             <FitInspector
               fit={activeFit}
+              isDuo={isDuoFit}
+              duoSummary={duoSummary}
               character={character}
               onSwitchCharacter={handleSwitchFitCharacter}
               items={mappedItems}
@@ -551,11 +655,11 @@ export default function App() {
               onChangeState={handleChangeState}
               onChangeCandidate={handleChangeCandidate}
               allowSlotClash={allowSlotClash}
-              onToggleAllowSlotClash={setAllowSlotClash}
+              onToggleAllowSlotClash={(val) => updateCharState(character, (prev) => ({ ...prev, allowSlotClash: val }))}
               applyBarber={applyBarber}
-              onToggleApplyBarber={setApplyBarber}
+              onToggleApplyBarber={(val) => updateCharState(character, (prev) => ({ ...prev, applyBarber: val }))}
               selectedLabel={selectedLabel}
-              onChangeLabel={setSelectedLabel}
+              onChangeLabel={(hash) => updateCharState(character, (prev) => ({ ...prev, selectedLabel: hash }))}
               labels={labels}
               sg2Code={preview?.sg2Code || null}
               onCopySg2={handleCopyCurrentSg2}
@@ -571,7 +675,7 @@ export default function App() {
               onSelectCharacter={handleSelectCharacter}
               wardrobes={wardrobe?.characters || null}
               selectedSlot={selectedSlot}
-              onSelectSlot={setSelectedSlot}
+              onSelectSlot={(slotHash) => updateCharState(character, (prev) => ({ ...prev, selectedSlot: slotHash }))}
               hasFit={Boolean(activeFit)}
               preview={preview}
               previewLoading={previewLoading}

@@ -95,7 +95,8 @@ export interface FitMeta {
   commentCount: number;
   keywords: string[];
   character: CharacterKey;
-  items: { name: string; url: string }[];
+  isDuo?: boolean;
+  items: { name: string; url: string; hash?: string | null }[];
 }
 
 export interface ItemCandidate {
@@ -116,7 +117,8 @@ export interface ItemCandidate {
 export interface MappedItem {
   name: string;
   url: string;
-  kind: "wardrobe" | "barber" | "unsupported";
+  kind: "wardrobe" | "barber" | "unsupported" | "other_character";
+  otherCharacter?: CharacterKey;
   enabled?: boolean;
   id?: string | null;
   displayName?: string;
@@ -130,15 +132,13 @@ export interface MappedItem {
   candidates?: ItemCandidate[];
   duplicate?: boolean;
   clash?: boolean;
-  barberKind?: "style" | "colour" | "beard" | "beardColour";
+  barberKind?: "style" | "colour" | "beard" | "beardColour" | "brows" | "lashes";
   canApply?: boolean;
   reason?: string;
   errorCode?: string;
 }
 
-export interface FetchFitResponse {
-  fit: FitMeta;
-  character: CharacterKey;
+export interface CharacterFitMapping {
   mappedItems: MappedItem[];
   preflight: {
     ok: boolean;
@@ -153,8 +153,33 @@ export interface FetchFitResponse {
     wardrobeEnabled: number;
     barber: number;
     unsupported: number;
+    otherCharacter?: number;
     missingOwned: number;
   };
+}
+
+export interface FetchFitResponse {
+  fit: FitMeta;
+  character: CharacterKey;
+  isDuo?: boolean;
+  mappedItems: MappedItem[];
+  preflight: {
+    ok: boolean;
+    error: string | null;
+    errorDetail: string | null;
+    notes: string[];
+    sg2Code: string | null;
+  };
+  counts: {
+    total: number;
+    wardrobe: number;
+    wardrobeEnabled: number;
+    barber: number;
+    unsupported: number;
+    otherCharacter?: number;
+    missingOwned: number;
+  };
+  byCharacter?: Record<CharacterKey, CharacterFitMapping>;
   history: HistoryEntry[];
 }
 
@@ -165,6 +190,7 @@ export interface HistoryEntry {
   author: string;
   imageUrl: string;
   character: CharacterKey;
+  isDuo?: boolean;
   likes: number;
   itemCount: number;
   fetchedAt: string;

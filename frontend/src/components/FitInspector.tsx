@@ -12,12 +12,15 @@ import {
   Shirt,
   Sparkles,
   Tag,
+  Users,
 } from "lucide-react";
 import { proxyImageUrl } from "../api";
 import type { CharacterKey, FitMeta, MappedItem, OutfitLabel } from "../types";
 
 interface FitInspectorProps {
   fit: FitMeta | null;
+  isDuo: boolean;
+  duoSummary: Record<CharacterKey, { wardrobe: number; barber: number; appliedSlot: number | null }> | null;
   character: CharacterKey;
   onSwitchCharacter: (ch: CharacterKey) => void;
   items: MappedItem[];
@@ -54,6 +57,7 @@ const CAT_LABELS: Record<string, string> = {
   watches: "Watch",
   bags: "Bag",
   cosmetics: "Cosmetic",
+  tattoo: "Tattoo",
 };
 
 const BARBER_LABELS: Record<string, string> = {
@@ -61,10 +65,14 @@ const BARBER_LABELS: Record<string, string> = {
   colour: "Hair Color",
   beard: "Beard",
   beardColour: "Beard Color",
+  brows: "Eyebrows",
+  lashes: "Eyelashes",
 };
 
 export function FitInspector({
   fit,
+  isDuo,
+  duoSummary,
   character,
   onSwitchCharacter,
   items,
@@ -136,6 +144,8 @@ export function FitInspector({
   const enabledCount = wardrobeItems.filter((x) => x.item.enabled).length;
   const hasClash = wardrobeItems.some((x) => x.item.enabled && x.item.clash);
   const canApplyAnyBarber = barberItems.some((x) => x.canApply);
+  const partner: CharacterKey = character === "lucia" ? "jason" : "lucia";
+  const partnerInfo = duoSummary?.[partner];
 
   return (
     <div className="flex flex-col gap-4">
@@ -173,15 +183,22 @@ export function FitInspector({
             <div>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${
-                      character === "lucia"
-                        ? "bg-rose-500/20 text-rose-300 ring-1 ring-rose-500/30"
-                        : "bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/30"
-                    }`}
-                  >
-                    {character === "lucia" ? "Lucia" : "Jason"}
-                  </span>
+                  {isDuo ? (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-rose-500/25 to-sky-500/25 px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-fuchsia-200 ring-1 ring-fuchsia-400/35">
+                      <Users className="h-3 w-3" />
+                      Couple Fit
+                    </span>
+                  ) : (
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide ${
+                        character === "lucia"
+                          ? "bg-rose-500/20 text-rose-300 ring-1 ring-rose-500/30"
+                          : "bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/30"
+                      }`}
+                    >
+                      {character === "lucia" ? "Lucia" : "Jason"}
+                    </span>
+                  )}
                   <span className="rounded-full bg-white/[0.06] px-2.5 py-0.5 font-mono text-[11px] text-slate-300">
                     #{fit.id}
                   </span>
@@ -193,24 +210,73 @@ export function FitInspector({
                   )}
                 </div>
 
-                {/* Switch character remap */}
-                <div className="flex rounded-lg border border-white/[0.08] bg-black/30 p-0.5 text-[11px] font-semibold">
-                  {(["lucia", "jason"] as CharacterKey[]).map((ch) => (
-                    <button
-                      key={ch}
-                      type="button"
-                      onClick={() => onSwitchCharacter(ch)}
-                      className={`rounded-md px-2.5 py-1 capitalize transition cursor-pointer ${
-                        character === ch
-                          ? "bg-white/[0.14] text-white"
-                          : "text-slate-400 hover:text-slate-200"
-                      }`}
-                    >
-                      {ch}
-                    </button>
-                  ))}
-                </div>
+                {/* Single-character remap toggle */}
+                {!isDuo && (
+                  <div className="flex rounded-lg border border-white/[0.08] bg-black/30 p-0.5 text-[11px] font-semibold">
+                    {(["lucia", "jason"] as CharacterKey[]).map((ch) => (
+                      <button
+                        key={ch}
+                        type="button"
+                        onClick={() => onSwitchCharacter(ch)}
+                        className={`rounded-md px-2.5 py-1 capitalize transition cursor-pointer ${
+                          character === ch
+                            ? "bg-white/[0.14] text-white"
+                            : "text-slate-400 hover:text-slate-200"
+                        }`}
+                      >
+                        {ch}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
+
+              {isDuo && duoSummary && (
+                <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-fuchsia-500/25 bg-gradient-to-r from-rose-500/[0.08] via-fuchsia-500/[0.06] to-sky-500/[0.08] p-1.5">
+                  {(["lucia", "jason"] as CharacterKey[]).map((ch) => {
+                    const info = duoSummary[ch];
+                    const isAct = character === ch;
+                    return (
+                      <button
+                        key={ch}
+                        type="button"
+                        onClick={() => onSwitchCharacter(ch)}
+                        className={`flex flex-1 min-w-[120px] items-center justify-center gap-2 rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+                          isAct
+                            ? ch === "lucia"
+                              ? "bg-gradient-to-r from-rose-500/80 to-fuchsia-500/80 text-white shadow-md shadow-rose-500/20"
+                              : "bg-gradient-to-r from-sky-500/80 to-indigo-500/80 text-white shadow-md shadow-sky-500/20"
+                            : "text-slate-300 hover:bg-white/[0.06] hover:text-white"
+                        }`}
+                      >
+                        <span className="capitalize">{ch}</span>
+                        <span className="rounded-full bg-black/30 px-1.5 py-0.5 font-mono text-[10px]">
+                          {info.wardrobe}p
+                        </span>
+                        {info.appliedSlot !== null && (
+                          <span className="inline-flex items-center gap-0.5 rounded-full bg-teal-500/30 px-1.5 py-0.5 text-[10px] text-teal-200">
+                            <Check className="h-2.5 w-2.5" strokeWidth={3} />
+                            Slot {info.appliedSlot}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+
+              {isDuo && partnerInfo && duoSummary?.[character]?.appliedSlot !== null && partnerInfo.wardrobe > 0 && partnerInfo.appliedSlot === null && (
+                <button
+                  type="button"
+                  onClick={() => onSwitchCharacter(partner)}
+                  className="mt-2 inline-flex items-center gap-1.5 rounded-lg border border-teal-500/30 bg-teal-500/10 px-2.5 py-1 text-[11px] font-semibold text-teal-200 transition hover:bg-teal-500/20 cursor-pointer"
+                >
+                  <Users className="h-3 w-3" />
+                  <span>
+                    Switch to {partner === "lucia" ? "Lucia" : "Jason"} ({partnerInfo.wardrobe}p) to apply partner outfit
+                  </span>
+                </button>
+              )}
 
               <h2 className="mt-2.5 text-xl font-extrabold tracking-tight text-white">
                 {fit.title}
@@ -363,7 +429,7 @@ export function FitInspector({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="truncate text-sm font-semibold text-white">
-                        {item.displayName || item.name}
+                        {item.name || item.displayName}
                       </span>
                       <span className="rounded-md bg-white/[0.07] px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-300">
                         {catName}
@@ -384,8 +450,15 @@ export function FitInspector({
                         </span>
                       )}
                     </div>
-                    <div className="mt-0.5 flex items-center gap-2 font-mono text-[10px] text-slate-500">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 font-mono text-[10px] text-slate-500">
                       <span>#{item.id}</span>
+                      {item.displayName &&
+                        item.name &&
+                        item.displayName.trim().toLowerCase() !== item.name.trim().toLowerCase() && (
+                          <span className="font-sans text-slate-400">
+                            • Save Garage: {item.displayName}
+                          </span>
+                        )}
                       {item.untested && (
                         <span className="font-sans text-amber-300/90">• Experimental state</span>
                       )}
@@ -542,8 +615,14 @@ export function FitInspector({
                       <span className="truncate text-xs font-semibold text-slate-200">
                         {ui.name}
                       </span>
-                      <span className="shrink-0 rounded-md bg-slate-500/20 px-2 py-0.5 text-[10px] font-semibold text-slate-300">
-                        In-game
+                      <span
+                        className={`shrink-0 rounded-md px-2 py-0.5 text-[10px] font-semibold ${
+                          ui.category === "tattoo"
+                            ? "bg-violet-500/20 text-violet-300"
+                            : "bg-slate-500/20 text-slate-300"
+                        }`}
+                      >
+                        {ui.category === "tattoo" ? "Tattoo" : "In-game"}
                       </span>
                     </div>
                     <p className="mt-0.5 text-[11px] text-slate-400">{ui.reason}</p>

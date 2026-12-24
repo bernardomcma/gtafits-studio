@@ -1,11 +1,13 @@
 """GTA Fits Studio — gtafits.com SSR parser & Save Garage catalogue mapper."""
 from __future__ import annotations
 
+import html as html_lib
 import json
 import os
 import re
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -49,6 +51,11 @@ LD_JSON_RE = re.compile(
     r'<script\s+type="application/ld\+json">(.*?)</script>',
     re.S | re.I,
 )
+TABLE_ROW_RE = re.compile(r"<tr[^>]*>(.*?)</tr>", re.S | re.I)
+ITEM_HASH_RE = re.compile(r"cdn\.gtafits\.com/gta6/items/[^\"']+/([0-9a-fA-F]{8})\.\w+", re.I)
+ITEM_LINK_RE = re.compile(r'<a\s+href="(/items/[^"]+)"[^>]*>([^<]+)</a>', re.I)
+STORE_LINK_RE = re.compile(r'<a\s+href="/stores/[^"]+"[^>]*>([^<]+)</a>', re.I)
+TATTOO_STORE_RE = re.compile(r"\b(tattoo|ink)\b", re.I)
 VARIANT_SUFFIX_RE = re.compile(r"\s+#\d+\b")
 NON_ALNUM_RE = re.compile(r"[^a-z0-9]+")
 
@@ -110,15 +117,15 @@ def build_catalog_index() -> dict[str, Any]:
     also_map = getattr(garmentnames, "ALSO", {}) or {}
 
     for item in itemcatalog.ITEMS:
-        gid = item["id"]
+        gid = item["id"].lower()
         wardrobe_by_id[gid] = item
         names: list[str] = []
         if item.get("t"):
             names.append(str(item["t"]))
-        row = garmentnames.LABELS.get(gid)
+        row = garmentnames.LABELS.get(item["id"])
         if row and row[0]:
             names.append(str(row[0]))
-        extra = also_map.get(gid)
+        extra = also_map.get(item["id"])
         if isinstance(extra, (list, tuple)):
             names.extend(str(x) for x in extra if x)
         elif isinstance(extra, str) and extra:
@@ -135,38 +142,75 @@ def build_catalog_index() -> dict[str, Any]:
     # Barber indices per character
     barber_exact: dict[str, dict[str, list[dict[str, Any]]]] = {"lucia": {}, "jason": {}}
     barber_norm: dict[str, dict[str, list[dict[str, Any]]]] = {"lucia": {}, "jason": {}}
+    barber_by_id: dict[str, dict[str, dict[str, Any]]] = {"lucia": {}, "jason": {}}
 
-    sources = [
+    def register_barber(who: str, bkind: str, hid: str, hname: str, can_apply: bool) -> None:
+        hid_low = hid.lower()
+        clean_name = hname.strip()
+        existing = barber_by_id[who].get(hid_low)
+        if existing and existing.get("canApply") and not can_apply:
+            return
+        rec = {
+            "id": hid_low,
+            "name": clean_name or (existing["name"] if existing else hid_low),
+            "barberKind": bkind,
+            "canApply": bool(can_apply),
+        }
+        barber_by_id[who][hid_low] = rec
+        low = rec["name"].lower()
+        for bucket in (
+            barber_exact[who].setdefault(low, []),
+            barber_norm[who].setdefault(_norm_key(low), []),
+        ):
+            replaced = False
+            for i, prev in enumerate(bucket):
+                if prev["id"] == hid_low:
+                    bucket[i] = rec
+                    replaced = True
+                    break
+            if not replaced:
+                bucket.append(rec)
+
+    dict_sources = [
         ("style", getattr(barberdata, "STYLES", {})),
         ("colour", getattr(barberdata, "COLOURS", {})),
-        ("beard", getattr(barberdata, "BEARDS", {})),
-        ("beardColour", getattr(barberdata, "BEARD_COLOURS", {})),
     ]
-
-    for bkind, table in sources:
+    for bkind, table in dict_sources:
         if not isinstance(table, dict):
             continue
         for who in ("lucia", "jason"):
             rows = table.get(who) or ()
-            avail = set(barber.BY_ID.get(who, {}).get(bkind, {}).keys())
+            avail = {k.lower() for k in barber.BY_ID.get(who, {}).get(bkind, {}).keys()}
             for entry in rows:
                 if not isinstance(entry, (list, tuple)) or len(entry) < 2:
                     continue
                 hid, hname = str(entry[0]).lower(), str(entry[1]).strip()
-                rec = {
-                    "id": hid,
-                    "name": hname,
-                    "barberKind": bkind,
-                    "canApply": hid in avail,
-                }
-                low = hname.lower()
-                barber_exact[who].setdefault(low, [])
-                if all(x["id"] != hid for x in barber_exact[who][low]):
-                    barber_exact[who][low].append(rec)
-                nk = _norm_key(low)
-                barber_norm[who].setdefault(nk, [])
-                if all(x["id"] != hid for x in barber_norm[who][nk]):
-                    barber_norm[who][nk].append(rec)
+                register_barber(who, bkind, hid, hname, hid in avail)
+
+    tuple_sources = [
+        ("jason", "beard", getattr(barberdata, "BEARDS", ())),
+        ("jason", "beardColour", getattr(barberdata, "BEARD_COLOURS", ())),
+    ]
+    for who, bkind, rows in tuple_sources:
+        if not isinstance(rows, (list, tuple)):
+            continue
+        avail = {k.lower() for k in barber.BY_ID.get(who, {}).get(bkind, {}).keys()}
+        for entry in rows:
+            if not isinstance(entry, (list, tuple)) or len(entry) < 2:
+                continue
+            hid, hname = str(entry[0]).lower(), str(entry[1]).strip()
+            register_barber(who, bkind, hid, hname, hid in avail)
+
+    # Also register every offer from barber.BY_ID (adds Lucia brows/lashes & extra styles/beards)
+    for who, kinds_dict in (barber.BY_ID or {}).items():
+        if who not in ("lucia", "jason") or not isinstance(kinds_dict, dict):
+            continue
+        for bkind, offers in kinds_dict.items():
+            if not isinstance(offers, dict):
+                continue
+            for hid, meta in offers.items():
+                hname = str((meta or {}).get("name") or getattr(barberdata, "NAMES", {}).get(hid) or hid)
+                register_barber(who, bkind, str(hid), hname, True)
 
     _CATALOG_INDEX = {
         "wardrobeExact": wardrobe_exact,
@@ -174,6 +218,7 @@ def build_catalog_index() -> dict[str, Any]:
         "wardrobeById": wardrobe_by_id,
         "barberExact": barber_exact,
         "barberNorm": barber_norm,
+        "barberById": barber_by_id,
     }
     return _CATALOG_INDEX
 
@@ -190,6 +235,65 @@ def parse_outfit_id(url_or_id: str) -> str:
             "Invalid link. Use something like https://gtafits.com/outfit/2847745239 or just the numeric ID."
         )
     return m.group(1)
+
+
+def _extract_html_items(page_html: str) -> tuple[dict[str, dict[str, Any]], list[dict[str, Any]]]:
+    by_key: dict[str, dict[str, Any]] = {}
+    ordered: list[dict[str, Any]] = []
+    for row_html in TABLE_ROW_RE.findall(page_html):
+        link_m = ITEM_LINK_RE.search(row_html)
+        if not link_m:
+            continue
+        slug = link_m.group(1).strip()
+        name = html_lib.unescape(link_m.group(2)).strip()
+        hash_m = ITEM_HASH_RE.search(row_html)
+        item_hash = hash_m.group(1).lower() if hash_m else None
+        stores = [html_lib.unescape(st).strip() for st in STORE_LINK_RE.findall(row_html) if st.strip()]
+        is_tattoo = any(TATTOO_STORE_RE.search(st) for st in stores)
+        meta = {
+            "slug": slug,
+            "name": name,
+            "url": f"https://gtafits.com{slug}",
+            "hash": item_hash,
+            "stores": stores,
+            "isTattooStore": is_tattoo,
+        }
+        ordered.append(meta)
+        by_key[slug.lower()] = meta
+        nk = _norm_key(name)
+        if nk and nk not in by_key:
+            by_key[nk] = meta
+    return by_key, ordered
+
+
+def _detect_item_owner_chars(raw_item: dict[str, Any], idx: dict[str, Any]) -> set[str]:
+    h = str(raw_item.get("hash") or "").strip().lower()
+    if h:
+        owners: set[str] = set()
+        if h in idx["wardrobeById"]:
+            owners |= _item_chars(idx["wardrobeById"][h])
+        for who in ("lucia", "jason"):
+            if h in idx["barberById"][who]:
+                owners.add(who)
+        if owners:
+            return owners
+
+    name = str(raw_item.get("name") or "").strip()
+    low = name.lower()
+    nk = _norm_key(low)
+    owners = set()
+    w_matches = (
+        idx["wardrobeExact"].get(low)
+        or idx["wardrobeExact"].get(_strip_variant(low))
+        or idx["wardrobeNorm"].get(nk)
+        or []
+    )
+    for m in w_matches:
+        owners |= _item_chars(m)
+    for who in ("lucia", "jason"):
+        if idx["barberExact"].get(who, {}).get(low) or idx["barberNorm"].get(who, {}).get(nk):
+            owners.add(who)
+    return owners
 
 
 def fetch_gtafits_outfit(url_or_id: str) -> dict[str, Any]:
@@ -237,16 +341,37 @@ def fetch_gtafits_outfit(url_or_id: str) -> dict[str, Any]:
     keywords = [k.strip() for k in raw_keywords.split(",") if k.strip()]
     kw_low = {k.lower() for k in keywords}
 
+    html_map, html_rows = _extract_html_items(html)
+
     items: list[dict[str, Any]] = []
     for part in creative_work.get("hasPart") or []:
         if not isinstance(part, dict) or not part.get("name"):
             continue
+        item_name = str(part["name"]).strip()
+        item_url = str(part.get("url") or "").strip()
+        url_path = urllib.parse.urlparse(item_url).path.lower() if item_url else ""
+        meta = html_map.get(url_path) or html_map.get(_norm_key(item_name)) or {}
         items.append(
             {
-                "name": str(part["name"]).strip(),
-                "url": str(part.get("url") or "").strip(),
+                "name": item_name,
+                "url": item_url or meta.get("url") or "",
+                "hash": meta.get("hash"),
+                "stores": list(meta.get("stores") or []),
+                "isTattooStore": bool(meta.get("isTattooStore")),
             }
         )
+
+    if not items and html_rows:
+        for row in html_rows:
+            items.append(
+                {
+                    "name": row["name"],
+                    "url": row["url"],
+                    "hash": row.get("hash"),
+                    "stores": list(row.get("stores") or []),
+                    "isTattooStore": bool(row.get("isTattooStore")),
+                }
+            )
 
     author_obj = creative_work.get("author") or {}
     image_obj = creative_work.get("image") or {}
@@ -266,11 +391,9 @@ def fetch_gtafits_outfit(url_or_id: str) -> dict[str, Any]:
         idx = build_catalog_index()
         counts = {"lucia": 0, "jason": 0}
         for it in items:
-            low = it["name"].lower()
-            matches = idx["wardrobeExact"].get(low) or idx["wardrobeNorm"].get(_norm_key(low)) or []
-            for m in matches:
-                for ch in _item_chars(m):
-                    counts[ch] += 1
+            owners = _detect_item_owner_chars(it, idx)
+            for ch in owners:
+                counts[ch] += 1
         character = "jason" if counts["jason"] > counts["lucia"] else "lucia"
 
     return {
@@ -375,11 +498,25 @@ def _rank_candidates(
 
 
 def _match_wardrobe(
-    name: str,
+    raw_item: dict[str, Any] | str,
     who: str,
     idx: dict[str, Any],
 ) -> list[dict[str, Any]]:
-    low = name.strip().lower()
+    if isinstance(raw_item, dict):
+        name = str(raw_item.get("name") or "").strip()
+        h = str(raw_item.get("hash") or "").strip().lower()
+    else:
+        name = raw_item.strip()
+        h = ""
+
+    if h:
+        if h in idx["wardrobeById"]:
+            it = idx["wardrobeById"][h]
+            return [it] if who in _item_chars(it) else []
+        if h in idx["barberById"]["lucia"] or h in idx["barberById"]["jason"]:
+            return []
+
+    low = name.lower()
     exact = idx["wardrobeExact"].get(low) or idx["wardrobeExact"].get(_strip_variant(low)) or []
     filtered = [it for it in exact if who in _item_chars(it)]
     if filtered:
@@ -390,11 +527,25 @@ def _match_wardrobe(
 
 
 def _match_barber(
-    name: str,
+    raw_item: dict[str, Any] | str,
     who: str,
     idx: dict[str, Any],
 ) -> list[dict[str, Any]]:
-    low = name.strip().lower()
+    if isinstance(raw_item, dict):
+        name = str(raw_item.get("name") or "").strip()
+        h = str(raw_item.get("hash") or "").strip().lower()
+    else:
+        name = raw_item.strip()
+        h = ""
+
+    if h:
+        if h in idx["barberById"][who]:
+            return [idx["barberById"][who][h]]
+        other = "jason" if who == "lucia" else "lucia"
+        if h in idx["barberById"][other]:
+            return []
+
+    low = name.lower()
     hits = idx["barberExact"].get(who, {}).get(low) or []
     if hits:
         return hits
@@ -426,7 +577,7 @@ def map_fit_to_save(
         if not name:
             continue
 
-        w_matches = _match_wardrobe(name, who, idx)
+        w_matches = _match_wardrobe(raw_item, who, idx)
         if w_matches:
             ranked = _rank_candidates(w_matches, owned_set)
             chosen = ranked[0]
@@ -517,8 +668,8 @@ def map_fit_to_save(
                 )
                 continue
             else:
-                b_matches = _match_barber(name, who, idx)
-                if b_matches and chosen.get("cat") == "cosmetics":
+                b_matches = _match_barber(raw_item, who, idx)
+                if b_matches:
                     bm = b_matches[0]
                     mapped_items.append(
                         {
@@ -551,7 +702,7 @@ def map_fit_to_save(
                 )
                 continue
 
-        b_matches = _match_barber(name, who, idx)
+        b_matches = _match_barber(raw_item, who, idx)
         if b_matches:
             bm = b_matches[0]
             mapped_items.append(
@@ -572,12 +723,40 @@ def map_fit_to_save(
             )
             continue
 
+        other = "jason" if who == "lucia" else "lucia"
+        if _match_wardrobe(raw_item, other, idx) or _match_barber(raw_item, other, idx):
+            mapped_items.append(
+                {
+                    "name": name,
+                    "url": item_url,
+                    "kind": "other_character",
+                    "otherCharacter": other,
+                    "id": raw_item.get("hash"),
+                    "reason": f"Belongs to {other.title()}.",
+                }
+            )
+            continue
+
+        if raw_item.get("isTattooStore"):
+            mapped_items.append(
+                {
+                    "name": name,
+                    "url": item_url,
+                    "kind": "unsupported",
+                    "id": raw_item.get("hash"),
+                    "category": "tattoo",
+                    "reason": "Tattoo — apply at a tattoo parlor in-game.",
+                    "errorCode": "tattoo",
+                }
+            )
+            continue
+
         mapped_items.append(
             {
                 "name": name,
                 "url": item_url,
                 "kind": "unsupported",
-                "id": None,
+                "id": raw_item.get("hash"),
                 "category": "",
                 "reason": "Item not found in Save Garage catalogue for this character.",
                 "errorCode": "not_found",
@@ -641,11 +820,69 @@ def map_fit_to_save(
         "mappedItems": mapped_items,
         "preflight": preflight,
         "counts": {
-            "total": len(mapped_items),
+            "total": sum(1 for x in mapped_items if x["kind"] != "other_character"),
             "wardrobe": sum(1 for x in mapped_items if x["kind"] == "wardrobe"),
             "wardrobeEnabled": len(enabled_kits),
             "barber": sum(1 for x in mapped_items if x["kind"] == "barber"),
             "unsupported": sum(1 for x in mapped_items if x["kind"] == "unsupported"),
+            "otherCharacter": sum(1 for x in mapped_items if x["kind"] == "other_character"),
             "missingOwned": sum(1 for x in mapped_items if x["kind"] == "wardrobe" and not x.get("owned")),
+        },
+    }
+
+
+def map_fit_both_characters(
+    fit: dict[str, Any],
+    jsav: bytes,
+    character_override: str | None = None,
+) -> dict[str, Any]:
+    idx = build_catalog_index()
+    res_lucia = map_fit_to_save(fit, jsav, "lucia")
+    res_jason = map_fit_to_save(fit, jsav, "jason")
+
+    items = fit.get("items") or []
+    lucia_excl = sum(1 for it in items if _detect_item_owner_chars(it, idx) == {"lucia"})
+    jason_excl = sum(1 for it in items if _detect_item_owner_chars(it, idx) == {"jason"})
+
+    kw_low = {k.lower() for k in (fit.get("keywords") or [])}
+    l_active = res_lucia["counts"]["wardrobe"] + res_lucia["counts"]["barber"]
+    j_active = res_jason["counts"]["wardrobe"] + res_jason["counts"]["barber"]
+    is_duo = bool(
+        (lucia_excl > 0 and jason_excl > 0)
+        or (("couple" in kw_low or ("lucia" in kw_low and "jason" in kw_low)) and l_active > 0 and j_active > 0)
+    )
+
+    override = (character_override or "").strip().lower()
+    if override in ("lucia", "jason"):
+        chosen_char = override
+    elif res_jason["counts"]["wardrobe"] > res_lucia["counts"]["wardrobe"]:
+        chosen_char = "jason"
+    elif res_lucia["counts"]["wardrobe"] > res_jason["counts"]["wardrobe"]:
+        chosen_char = "lucia"
+    elif jason_excl > lucia_excl:
+        chosen_char = "jason"
+    else:
+        chosen_char = "lucia"
+
+    by_char = {"lucia": res_lucia, "jason": res_jason}
+    active = by_char[chosen_char]
+    return {
+        "fit": {**fit, "character": chosen_char, "isDuo": is_duo},
+        "character": chosen_char,
+        "isDuo": is_duo,
+        "mappedItems": active["mappedItems"],
+        "preflight": active["preflight"],
+        "counts": active["counts"],
+        "byCharacter": {
+            "lucia": {
+                "mappedItems": res_lucia["mappedItems"],
+                "preflight": res_lucia["preflight"],
+                "counts": res_lucia["counts"],
+            },
+            "jason": {
+                "mappedItems": res_jason["mappedItems"],
+                "preflight": res_jason["preflight"],
+                "counts": res_jason["counts"],
+            },
         },
     }

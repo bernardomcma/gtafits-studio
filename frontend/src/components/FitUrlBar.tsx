@@ -132,12 +132,14 @@ export function FitUrlBar({
               <span className="max-w-[140px] truncate font-medium">{item.title}</span>
               <span
                 className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold uppercase ${
-                  item.character === "lucia"
+                  item.isDuo
+                    ? "bg-gradient-to-r from-rose-500/25 to-sky-500/25 text-fuchsia-200"
+                    : item.character === "lucia"
                     ? "bg-rose-500/20 text-rose-300"
                     : "bg-sky-500/20 text-sky-300"
                 }`}
               >
-                {item.character === "lucia" ? "L" : "J"}
+                {item.isDuo ? "L+J" : item.character === "lucia" ? "L" : "J"}
               </span>
               {item.likes > 0 && (
                 <span className="hidden items-center gap-0.5 text-[10px] text-slate-500 sm:flex">
