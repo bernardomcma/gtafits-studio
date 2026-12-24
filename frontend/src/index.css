@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root {
+  color-scheme: dark;
+  --bg-base: #08090e;
+  --bg-surface: rgba(17, 19, 30, 0.78);
+  --bg-surface-strong: rgba(19, 22, 35, 0.92);
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-hover: rgba(255, 255, 255, 0.16);
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  background-color: var(--bg-base);
+  font-family: var(--font-sans);
+}
+
+body {
+  background-image:
+    radial-gradient(ellipse 65% 45% at 10% -5%, rgba(244, 63, 94, 0.16), transparent 65%),
+    radial-gradient(ellipse 55% 45% at 92% 0%, rgba(217, 70, 239, 0.14), transparent 60%),
+    radial-gradient(ellipse 50% 40% at 50% 105%, rgba(245, 158, 11, 0.09), transparent 65%),
+    radial-gradient(ellipse 40% 35% at 85% 75%, rgba(45, 212, 191, 0.06), transparent 65%);
+  background-attachment: fixed;
+}
+
+.glass-panel {
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+}
+
+.glass-panel-strong {
+  background: var(--bg-surface-strong);
+  border: 1px solid var(--border-subtle);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+}
+
+.sunset-gradient {
+  background-image: linear-gradient(135deg, #f43f5e 0%, #d946ef 50%, #f59e0b 100%);
+}
+
+.sunset-text {
+  background-image: linear-gradient(135deg, #fb7185 0%, #e879f9 52%, #fbbf24 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.sunset-ring {
+  position: relative;
+  border-color: transparent !important;
+  background-image:
+    linear-gradient(#121422, #121422),
+    linear-gradient(135deg, #f43f5e, #d946ef, #f59e0b);
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
+  box-shadow: 0 0 28px -8px rgba(217, 70, 239, 0.55), 0 0 18px -10px rgba(245, 158, 11, 0.45);
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.24);
+}

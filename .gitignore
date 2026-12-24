@@ -1,0 +1,32 @@
+# Runtime data, user saves, backups, and local config
+backups/
+data/
+keys.json
+*.sav
+*.tmp
+*.log
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+
+# Node / Frontend build outputs
+frontend/node_modules/
+frontend/dist/
+node_modules/
+dist/
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
